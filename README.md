@@ -1,5 +1,11 @@
 # FHIR 4sure
 
+[![CI](https://github.com/sailwaelan-dotcom/fhir4sure/actions/workflows/ci.yml/badge.svg)](https://github.com/sailwaelan-dotcom/fhir4sure/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![HL7 FHIR R4B](https://img.shields.io/badge/HL7%20FHIR-R4B-E34F26)
+![GDPR Art. 4(5) · Non-MDR RUO](https://img.shields.io/badge/scope-RUO%20%C2%B7%20Non--MDR-4c566a)
+![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)
+
 **HL7 FHIR R4B Pseudonymization & Eponym-Safe Privacy Proxy with Policy-as-Code CI/CD Release Gate (FR / EN)**
 
 > **Research Use Only (RUO) — Non-MDR.**
@@ -15,6 +21,14 @@ When healthcare systems forward clinical notes or HL7 FHIR payloads to external 
 3. **Hidden FHIR vectors & clinical corruption**: PII leaks through `Resource.text.div` (XHTML), `Reference.display`, or Base64 `DocumentReference` attachments, while over-eager date detectors corrupt clinical ratios (`TA 12/8`, `Apgar 9/10`, `GCS 14/15`).
 
 **FHIR 4sure** solves this with a stateless **Reference Architecture & RUO HL7 FHIR R4B Privacy Proxy** (Python SDK + FastAPI) paired with a **6-metric Policy-as-Code CI/CD Release Gate**.
+
+### Before / After (Verified Runtime Behavior)
+
+| Scenario | Input | Output | Invariant Enforced |
+| :--- | :--- | :--- | :--- |
+| **Clear collision** (Patient *Jean Cushing*) | `M. Cushing présente un syndrome de Cushing. TA 12/8.` | `M. [PATIENT_1] présente un syndrome de Cushing. TA 12/8.` | Surname masked, clinical eponym & BP ratio preserved |
+| **Ambiguous collision** (Patient *Jean Cushing*) | `Cushing stable à 3 mois.` | HTTP `422 BLOCK_CONFLICT` (or `[REDACTED_AMBIGUOUS] stable à 3 mois.` under `MASK_AMBIGUOUS`) | Never reuses `[PATIENT_1]` → prevents reverse inference |
+| **Safe Harbor 89+ & clinical integrity** | `Patient né en 1930, né le 04/05/1930. Apport 1900 kcal/j.` | `Patient né en 1900, né le 1900-01-01. Apport 1900 kcal/j.` | Irreversible 89+ cap; roundtrip never corrupts `1900 kcal/j` |
 
 ---
 
@@ -40,11 +54,22 @@ flowchart TD
   - Runtime proxy: `policy`, 4-layer detectors, 3-state resolver, AEAD crypto, HL7 FHIR R4B processor, Python SDK, FastAPI API, kind-only ops.
   - Deterministic evaluation: span-aware PII audit, six blocking metrics, `PASS` / `BLOCK_DEPLOY` release gate.
   - Bilingual synthetic dataset: 30 adversarial FR/BE + EN cases.
-  - 140+ automated tests, including zero-PII-in-logs, crypto adversarial, FHIR hidden-vector, and gate degradation tests.
+  - 177 automated tests, including zero-PII-in-logs, crypto adversarial, FHIR hidden-vector, and gate degradation tests.
 - **Documentation**:
   - Complete ADR suite: [`docs/adr/README.md`](docs/adr/README.md) (`ADR-0001` through `ADR-0007`)
   - Technical specification: [`docs/SPEC.md`](docs/SPEC.md)
   - Risk & Governance Matrix (ISO 14971-inspired): [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md)
+
+### Engineering Proof Points
+
+| Capability | Implementation | Reference |
+| :--- | :--- | :--- |
+| **3-state span arbiter & anti-reverse-inference** | `PII` / `CLINICAL_EPONYM` / `AMBIGUOUS` arbitration (`src/fhir4sure/resolver.py`, `src/fhir4sure/detectors/eponyms.py`) | [ADR-0005](docs/adr/0005-span-selective-collision-resolution-and-provenance-audit.md) |
+| **Stateless AES-256-GCM AEAD & date-shifting** | Zero DB/Redis, short TTL, `kid` rotation/revocation, keyed HMAC-SHA256 delta, language-consistent DMY/MDY (`src/fhir4sure/crypto.py`) | [ADR-0003](docs/adr/0003-ephemeral-stateless-pseudonymization-and-aead.md) |
+| **HL7 FHIR R4B hidden-vector scrubbing** | `fhir.resources` R4B ingress/egress validation, XHTML `text.div`, `Reference.display`, `fullUrl`, `RelatedPerson`/`Patient.contact`, Base64 text decode/scrub/re-encode, fail-closed binary & external `Attachment.url`, lossless `HumanName`/`Address` roundtrip (`src/fhir4sure/fhir_processor.py`) | [ADR-0002](docs/adr/0002-fhir-r4b-compliance-and-hidden-vectors.md) |
+| **Multi-jurisdiction checksums & Clinical Integrity Guard** | BE NISS mod-97 (pre/post-2000), FR NIR mod-97 (incl. Corsica `2A`/`2B`), UK NHS mod-11, US SSN, IBAN mod-97, BE/FR/US phones; shields ratios, dosages, vitals, negations (`src/fhir4sure/detectors/structured.py`) | [ADR-0004](docs/adr/0004-deterministic-first-cascade-and-pluggable-local-ner.md) · [ADR-0006](docs/adr/0006-safe-harbor-clinical-integrity-and-kind-only-ops.md) |
+| **Zero-PII kind-only ops & defensive HTTP surface** | Allowlisted JSON logger verified by Zero-PII-in-Logs tests, fail-closed `KeyRing` + `/readyz` 503 outside dev, streaming chunked `413` body limit, sync threadpool handlers, non-root multi-stage container (`src/fhir4sure/logging_utils.py`, `src/fhir4sure/api.py`, `Dockerfile`) | [ADR-0006](docs/adr/0006-safe-harbor-clinical-integrity-and-kind-only-ops.md) |
+| **Policy-as-Code CI Release Gate & ISO 14971 governance** | 6 blocking metrics, span-aware leak audit, nominal `PASS` (exit `0`) & degraded `BLOCK_DEPLOY` (exit `2`) gated in CI, explicit residual-risk register (`src/fhir4sure/eval/`, `docs/GOVERNANCE.md`, `.github/workflows/ci.yml`) | [ADR-0007](docs/adr/0007-deterministic-eval-gate-and-risk-governance.md) |
 
 ---
 
@@ -120,5 +145,4 @@ FHIR 4sure is a **Reference Architecture & RUO Privacy Proxy**. Before any real-
 - [Technical Specification (`docs/SPEC.md`)](docs/SPEC.md)
 - [Architecture Decision Records (`docs/adr/README.md`)](docs/adr/README.md)
 - [Risk & Governance Matrix (`docs/GOVERNANCE.md`)](docs/GOVERNANCE.md)
-- [Implementation & Correction Prompt (`docs/IMPLEMENTATION_PROMPT.md`)](docs/IMPLEMENTATION_PROMPT.md)
 - [MIT License](LICENSE)

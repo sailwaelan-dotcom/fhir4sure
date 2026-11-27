@@ -40,6 +40,11 @@ ner = [
 [project.scripts]
 fhir4sure = "fhir4sure.cli:main"
 
+[project.urls]
+Homepage = "https://github.com/sailwaelan-dotcom/fhir4sure"
+Repository = "https://github.com/sailwaelan-dotcom/fhir4sure"
+Issues = "https://github.com/sailwaelan-dotcom/fhir4sure/issues"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
