@@ -16,9 +16,8 @@ from fhir4sure.detectors.base import Kind
 from fhir4sure.lexicon.loader import fold, fold_with_offsets
 
 _HONORIFIC_RE = re.compile(
-    r"(?:^|[^\w])(?:M\.|MM\.|Mme|Mmes|Mlle|Dr|Dre|Pr|Mr\.?|Mrs\.?|Ms\.?|"
-    r"Doctor|Professor|Patient|Patiente)\s+$",
-    re.IGNORECASE,
+    r"(?:^|[^\w])(?:(?-i:M\.|MM\.)|(?i:Mme\.?|Mmes\.?|Mlle\.?|Dr\.?|Dre\.?|Pr\.?|"
+    r"Mr\.?|Mrs\.?|Ms\.?|Doctor|Professor|Patient|Patiente))\s+$",
 )
 _RESIDENCY_RE = re.compile(
     r"(?:habite|réside|reside|vit|vive|domicilié|domicilie|based|lives?)\s+"
@@ -30,6 +29,8 @@ _TOKEN_RE = re.compile(r"[a-z]+")
 _ROLE_KEYS: dict[str, str] = {
     "patient": Kind.PATIENT.value,
     "patient_name": Kind.PATIENT.value,
+    "related_person": Kind.PATIENT.value,
+    "relatedperson": Kind.PATIENT.value,
     "practitioner": Kind.PRACTITIONER.value,
     "practitioner_name": Kind.PRACTITIONER.value,
     "organization": Kind.ORGANIZATION.value,
@@ -47,6 +48,7 @@ class Anchor:
     kind: str
     source: str
     token_count: int
+    entity_key: str | None = None
 
     @property
     def is_full_name(self) -> bool:
@@ -75,7 +77,13 @@ def _as_list(value: Any) -> list[Any]:
     return [value]
 
 
-def _add_name(anchors: list[Anchor], value: str, kind: str, source: str) -> None:
+def _add_name(
+    anchors: list[Anchor],
+    value: str,
+    kind: str,
+    source: str,
+    entity_key: str | None = None,
+) -> None:
     cleaned = " ".join(value.split())
     if len(cleaned) < 3:
         return
@@ -85,28 +93,50 @@ def _add_name(anchors: list[Anchor], value: str, kind: str, source: str) -> None
             kind=kind,
             source=source,
             token_count=len(cleaned.split()),
+            entity_key=entity_key,
         )
     )
 
 
-def _extract_human_names(anchors: list[Anchor], names: Any, kind: str, source: str) -> None:
-    for human_name in _as_list(names):
+def _extract_human_names(
+    anchors: list[Anchor],
+    names: Any,
+    kind: str,
+    source: str,
+    entity_key: str | None = None,
+) -> None:
+    for idx, human_name in enumerate(_as_list(names)):
         if isinstance(human_name, str):
-            _add_name(anchors, human_name, kind, source)
+            item_key = entity_key or f"{source}:{fold(human_name)}"
+            _add_name(anchors, human_name, kind, source, entity_key=item_key)
             continue
         if not isinstance(human_name, dict):
             continue
         text = human_name.get("text")
-        if isinstance(text, str) and text.strip():
-            _add_name(anchors, text, kind, f"{source}:text")
         family = human_name.get("family")
         given = [str(item) for item in _as_list(human_name.get("given"))]
+        primary = (
+            text
+            if isinstance(text, str) and text.strip()
+            else " ".join([*given, family])
+            if isinstance(family, str) and family.strip()
+            else f"item-{idx}"
+        )
+        item_key = entity_key or f"{source}:{fold(primary)}"
+        if isinstance(text, str) and text.strip():
+            _add_name(anchors, text, kind, f"{source}:text", entity_key=item_key)
         if isinstance(family, str) and family.strip():
             if given:
-                _add_name(anchors, " ".join([*given, family]), kind, f"{source}:full")
-            _add_name(anchors, family, kind, f"{source}:family")
+                _add_name(
+                    anchors,
+                    " ".join([*given, family]),
+                    kind,
+                    f"{source}:full",
+                    entity_key=item_key,
+                )
+            _add_name(anchors, family, kind, f"{source}:family", entity_key=item_key)
         for given_name in given:
-            _add_name(anchors, given_name, kind, f"{source}:given")
+            _add_name(anchors, given_name, kind, f"{source}:given", entity_key=item_key)
 
 
 def _extract_address(anchors: list[Anchor], addresses: Any, source: str) -> None:
@@ -155,12 +185,36 @@ def _extract_telecom(anchors: list[Anchor], telecoms: Any, source: str) -> None:
 
 def _extract_resource(anchors: list[Anchor], resource: dict[str, Any], fallback: str) -> None:
     resource_type = str(resource.get("resourceType", fallback))
-    if resource_type in {"Patient", "Practitioner"}:
-        kind = Kind.PATIENT.value if resource_type == "Patient" else Kind.PRACTITIONER.value
-        _extract_human_names(anchors, resource.get("name"), kind, kind.lower())
-        _extract_identifier(anchors, resource.get("identifier"), f"{kind.lower()}:identifier")
-        _extract_telecom(anchors, resource.get("telecom"), f"{kind.lower()}:telecom")
-        _extract_address(anchors, resource.get("address"), f"{kind.lower()}:address")
+    res_id = str(resource.get("id", "")).strip()
+    if resource_type in {"Patient", "Practitioner", "RelatedPerson"}:
+        kind = Kind.PRACTITIONER.value if resource_type == "Practitioner" else Kind.PATIENT.value
+        entity_key = f"{resource_type.lower()}:{res_id}" if res_id else None
+        _extract_human_names(
+            anchors,
+            resource.get("name"),
+            kind,
+            resource_type.lower(),
+            entity_key=entity_key,
+        )
+        _extract_identifier(
+            anchors, resource.get("identifier"), f"{resource_type.lower()}:identifier"
+        )
+        _extract_telecom(anchors, resource.get("telecom"), f"{resource_type.lower()}:telecom")
+        _extract_address(anchors, resource.get("address"), f"{resource_type.lower()}:address")
+        if resource_type == "Patient":
+            for c_idx, contact in enumerate(_as_list(resource.get("contact"))):
+                if not isinstance(contact, dict):
+                    continue
+                contact_key = f"patient_contact:{res_id or '0'}:{c_idx}"
+                _extract_human_names(
+                    anchors,
+                    contact.get("name"),
+                    Kind.PATIENT.value,
+                    "patient_contact",
+                    entity_key=contact_key,
+                )
+                _extract_telecom(anchors, contact.get("telecom"), "patient_contact:telecom")
+                _extract_address(anchors, contact.get("address"), "patient_contact:address")
     elif resource_type == "Organization":
         for name in _as_list(resource.get("name")):
             if isinstance(name, str):

@@ -14,7 +14,7 @@ When healthcare systems forward clinical notes or HL7 FHIR payloads to external 
 2. **Surname / city collisions & reverse-inference leaks**: If a patient is actually named *Jean Cushing* and has *Cushing's syndrome* (or lives in *Bristol* with *Bristol scale 6*), naive masking either leaks the patient's name or emits `"syndrome de [PATIENT_1]"` — allowing an external LLM to infer the patient's surname immediately.
 3. **Hidden FHIR vectors & clinical corruption**: PII leaks through `Resource.text.div` (XHTML), `Reference.display`, or Base64 `DocumentReference` attachments, while over-eager date detectors corrupt clinical ratios (`TA 12/8`, `Apgar 9/10`, `GCS 14/15`).
 
-**FHIR 4sure** solves this with a stateless, production-ready **HL7 FHIR R4B proxy** (Python SDK + FastAPI) paired with a **6-metric Policy-as-Code CI/CD Release Gate**.
+**FHIR 4sure** solves this with a stateless **Reference Architecture & RUO HL7 FHIR R4B Privacy Proxy** (Python SDK + FastAPI) paired with a **6-metric Policy-as-Code CI/CD Release Gate**.
 
 ---
 
@@ -102,6 +102,15 @@ pytest -v
 fhir4sure gate --dataset datasets/synthetic_cases.json --json   # PASS, exit 0
 fhir4sure gate --dataset datasets/degraded_gate_smoke.json --json # BLOCK_DEPLOY, exit 2
 ```
+
+---
+
+## Scope Boundaries & Deployment Prerequisites
+
+FHIR 4sure is a **Reference Architecture & RUO Privacy Proxy**. Before any real-world clinical deployment, integrators must provide:
+- **Perimeter Security**: an upstream API Gateway handling AuthN/AuthZ (mTLS/OAuth2), rate limiting, and network egress controls.
+- **Regulatory & Legal Compliance**: under **GDPR Art. 4(5) & Art. 9**, reversible pseudonymization remains personal health data while keys exist; HDS/compliant hosting, a DPA/SCC (or BAA) with any external model provider, and a DPIA/AIPD are mandatory.
+- **Clinical Corpus Validation**: enable `.[ner]` (`FHIR4SURE_NER_BACKEND=spacy`) and benchmark on a representative, annotated local hospital corpus before clinical rollout (`datasets/adversarial_benchmark.json` documents the `NullNerDetector` threat boundary).
 
 ---
 

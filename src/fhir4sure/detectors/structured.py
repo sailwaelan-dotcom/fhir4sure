@@ -119,6 +119,10 @@ def validate_iban(value: str) -> bool:
 # ----------------------------------------------------------------------- patterns
 
 _ID_CANDIDATE_RE = re.compile(r"(?<![\d])(?:\d[.\s-]?){8,14}\d(?![\d])")
+_NIR_CORSICA_RE = re.compile(
+    r"(?<![\dA-Za-z])[123478][.\s-]?\d{2}[.\s-]?\d{2}[.\s-]?2[ABab]"
+    r"[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}(?![\dA-Za-z])"
+)
 _SSN_RE = re.compile(r"(?<![\d])\d{3}-\d{2}-\d{4}(?![\d])")
 _IBAN_RE = re.compile(
     r"(?<![\w])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?(?![\w])",
@@ -129,7 +133,8 @@ _US_PHONE_RE = re.compile(
     r"(?<![\d])(?:\+?1[\s.-]?)?(?:\([2-9]\d{2}\)|[2-9]\d{2})[\s.-][2-9]\d{2}[\s.-]\d{4}(?![\d])"
 )
 _EMAIL_RE = re.compile(
-    r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,24}(?![\w.-])", re.IGNORECASE
+    r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,24}(?![\w-])",
+    re.IGNORECASE,
 )
 _ADDRESS_RE = re.compile(
     r"(?i)\b\d{1,4}\s+(?:rue|avenue|av\.|boulevard|bd|chaussée|chaussee|place|"
@@ -137,8 +142,11 @@ _ADDRESS_RE = re.compile(
     r"[A-Za-zÀ-ÿ0-9'’.-]+(?:\s+[A-Za-zÀ-ÿ0-9'’.-]+){0,4}\b"
 )
 _HONORIFIC_NAME_RE = re.compile(
-    r"\b(?i:M\.|MM\.|Mme|Mmes|Mlle|Dr|Dre|Pr|Mr\.?|Mrs\.?|Ms\.?|Doctor|Professor)"
-    r"\s+([A-ZÀ-Ý][\wÀ-ÿ'’.-]+(?:\s+[A-ZÀ-Ý][\wÀ-ÿ'’.-]+)?)"
+    r"(?<![\w])(?:M\.|MM\.|(?i:Mme\.?|Mmes\.?|Mlle\.?|Dr\.?|Dre\.?|Pr\.?|"
+    r"Mr\.?|Mrs\.?|Ms\.?|Doctor|Professor))"
+    r"[ \t]+((?:(?:de[ \t]+la|de|du|des|van|von|d['’])[ \t]+)*"
+    r"[A-ZÀ-Ý][\wÀ-ÿ'’-]+(?:[ \t]+(?:(?:de[ \t]+la|de|du|des|van|von|d['’])[ \t]+)*"
+    r"[A-ZÀ-Ý][\wÀ-ÿ'’-]+)?)"
 )
 
 _CLINICAL_NUMERIC_PATTERNS = (
@@ -184,6 +192,77 @@ _ISO_DATETIME_RE = re.compile(
 _ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
 _DMY_RE = re.compile(r"(?<!\d)(\d{2})([/.-])(\d{2})\2(\d{4})(?!\d)")
 _YMD_SLASH_RE = re.compile(r"(?<!\d)(\d{4})/(\d{2})/(\d{2})(?!\d)")
+_FR_MONTHS = {
+    "janvier": 1,
+    "février": 2,
+    "fevrier": 2,
+    "mars": 3,
+    "avril": 4,
+    "mai": 5,
+    "juin": 6,
+    "juillet": 7,
+    "août": 8,
+    "aout": 8,
+    "septembre": 9,
+    "octobre": 10,
+    "novembre": 11,
+    "décembre": 12,
+    "decembre": 12,
+}
+_FR_MONTH_NAMES = [
+    "",
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+]
+_EN_MONTHS = {
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "april": 4,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "october": 10,
+    "november": 11,
+    "december": 12,
+}
+_EN_MONTH_NAMES = [
+    "",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+_FR_TEXT_DATE_RE = re.compile(
+    r"(?i)(?<!\d)(\d{1,2})\s+(" + "|".join(_FR_MONTHS) + r")\s+(\d{4})(?!\d)"
+)
+_EN_TEXT_DATE_MDY_RE = re.compile(
+    r"(?i)\b(" + "|".join(_EN_MONTHS) + r")\s+(\d{1,2}),?\s+(\d{4})(?!\d)"
+)
+_EN_TEXT_DATE_DMY_RE = re.compile(
+    r"(?i)(?<!\d)(\d{1,2})\s+(" + "|".join(_EN_MONTHS) + r")\s+(\d{4})(?!\d)"
+)
+_BIRTH_YEAR_RE = re.compile(r"(?i)\b(?:né(?:e)?\s+en|born\s+in)\s+((?:18|19|20)\d{2})\b")
 
 
 def detect_protected_spans(text: str) -> list[ProtectedSpan]:
@@ -262,6 +341,11 @@ def _id_spans(text: str, protected: list[ProtectedSpan]) -> list[SpanCandidate]:
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_nir", 0.99))
         elif validate_nhs(value):
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_nhs", 0.95))
+    for match in _NIR_CORSICA_RE.finditer(text):
+        if _overlaps(match.start(), match.end(), protected + candidates):
+            continue
+        if validate_nir(match.group(0)):
+            candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_nir", 0.99))
     for match in _SSN_RE.finditer(text):
         if not _overlaps(match.start(), match.end(), protected) and validate_ssn(match.group(0)):
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_ssn", 0.95))
@@ -297,11 +381,16 @@ def detect_structured_spans(
         if validate_iban(match.group(0)):
             candidates.append(_candidate(match, Kind.IBAN.value, "checksum_iban", 0.99))
 
+    date_spans = detect_dates(text, protected)
+    blocked_for_phone = protected + candidates + date_spans
+
     for match in _PHONE_RE.finditer(text):
-        if _overlaps(match.start(), match.end(), protected + candidates):
+        if _overlaps(match.start(), match.end(), blocked_for_phone):
             continue
         digits = _digits(match.group(0))
         raw = match.group(0).strip()
+        if "/" in raw and not (raw.startswith("+") or raw.startswith("00")):
+            continue
         if not 8 <= len(digits) <= 15:
             continue
         if not (
@@ -318,7 +407,7 @@ def detect_structured_spans(
         candidates.append(_candidate(match, Kind.PHONE.value, "phone", 0.9))
 
     for match in _US_PHONE_RE.finditer(text):
-        if _overlaps(match.start(), match.end(), protected + candidates):
+        if _overlaps(match.start(), match.end(), blocked_for_phone):
             continue
         raw = match.group(0)
         if validate_niss(raw) or validate_nir(raw) or validate_nhs(raw) or validate_ssn(raw):
@@ -336,10 +425,12 @@ def detect_structured_spans(
         candidates.append(_candidate(match, Kind.ADDRESS.value, "address", 0.85))
 
     for match in _HONORIFIC_NAME_RE.finditer(text):
-        start, end = match.start(1), match.end(1)
-        if _overlaps(start, end, protected + candidates):
+        raw_name = match.group(1).rstrip(".")
+        start = match.start(1)
+        end = start + len(raw_name)
+        if not raw_name or _overlaps(start, end, protected + candidates):
             continue
-        honorific = match.group(0)[: match.start(1) - match.start()].strip().lower()
+        honorific = match.group(0)[: start - match.start()].strip().lower()
         kind = (
             Kind.PRACTITIONER.value
             if honorific.rstrip(".") in {"dr", "dre", "pr", "doctor", "professor"}
@@ -351,7 +442,7 @@ def detect_structured_spans(
                 end=end,
                 role=Role.PII,
                 kind=kind,
-                value=match.group(1),
+                value=raw_name,
                 source="honorific_name",
                 confidence=0.9,
             )
@@ -369,7 +460,12 @@ def detect_structured_spans(
 # ------------------------------------------------------------------------- dates
 
 
-def detect_dates(text: str, protected: list[ProtectedSpan] | None = None) -> list[DateHit]:
+def detect_dates(
+    text: str,
+    protected: list[ProtectedSpan] | None = None,
+    *,
+    max_exposed_age: int = 89,
+) -> list[DateHit]:
     """Detect dates eligible for coherent shifting, skipping clinical spans."""
 
     if not text:
@@ -405,11 +501,56 @@ def detect_dates(text: str, protected: list[ProtectedSpan] | None = None) -> lis
             continue
         add(match.start(), match.end(), "ymd_slash")
     for match in _DMY_RE.finditer(text):
+        first, sep, second, year = (
+            int(match.group(1)),
+            match.group(2),
+            int(match.group(3)),
+            int(match.group(4)),
+        )
         try:
-            date(int(match.group(4)), int(match.group(3)), int(match.group(1)))
+            date(year, second, first)
+            add(match.start(), match.end(), "dmy")
+            continue
+        except ValueError:
+            pass
+        if sep == "/":
+            try:
+                date(year, first, second)
+                add(match.start(), match.end(), "mdy")
+            except ValueError:
+                continue
+    for match in _FR_TEXT_DATE_RE.finditer(text):
+        month = _FR_MONTHS.get(match.group(2).lower())
+        if month is None:
+            continue
+        try:
+            date(int(match.group(3)), month, int(match.group(1)))
         except ValueError:
             continue
-        add(match.start(), match.end(), "dmy")
+        add(match.start(), match.end(), "fr_text")
+    for match in _EN_TEXT_DATE_MDY_RE.finditer(text):
+        month = _EN_MONTHS.get(match.group(1).lower())
+        if month is None:
+            continue
+        try:
+            date(int(match.group(3)), month, int(match.group(2)))
+        except ValueError:
+            continue
+        add(match.start(), match.end(), "en_text_mdy")
+    for match in _EN_TEXT_DATE_DMY_RE.finditer(text):
+        month = _EN_MONTHS.get(match.group(2).lower())
+        if month is None:
+            continue
+        try:
+            date(int(match.group(3)), month, int(match.group(1)))
+        except ValueError:
+            continue
+        add(match.start(), match.end(), "en_text_dmy")
+    current_year = date.today().year
+    for match in _BIRTH_YEAR_RE.finditer(text):
+        year = int(match.group(1))
+        if current_year - year > max_exposed_age:
+            add(match.start(1), match.end(1), "birth_year_cap")
     return sorted(hits, key=lambda item: item.start)
 
 
@@ -426,9 +567,11 @@ def parse_date_value(value: str) -> date | None:
     return None
 
 
-def shift_date_string(value: str, delta_days: int) -> str | None:
+def shift_date_string(value: str, delta_days: int, style: str | None = None) -> str | None:
     """Shift a date/date-time string by ``delta_days`` while preserving style."""
 
+    if style == "birth_year_cap":
+        return "1900"
     iso_datetime = _ISO_DATETIME_RE.fullmatch(value)
     if iso_datetime:
         try:
@@ -463,13 +606,63 @@ def shift_date_string(value: str, delta_days: int) -> str | None:
         return shifted.strftime("%Y/%m/%d")
     dmy = _DMY_RE.fullmatch(value)
     if dmy:
+        first, sep, second, year = (
+            int(dmy.group(1)),
+            dmy.group(2),
+            int(dmy.group(3)),
+            int(dmy.group(4)),
+        )
+        if style == "mdy":
+            try:
+                original = date(year, first, second)
+                return (original + timedelta(days=delta_days)).strftime("%m/%d/%Y")
+            except ValueError:
+                return None
         try:
-            original = date(int(dmy.group(4)), int(dmy.group(3)), int(dmy.group(1)))
+            original = date(year, second, first)
+            return (original + timedelta(days=delta_days)).strftime(f"%d{sep}%m{sep}%Y")
+        except ValueError:
+            if sep == "/":
+                try:
+                    original = date(year, first, second)
+                    return (original + timedelta(days=delta_days)).strftime("%m/%d/%Y")
+                except ValueError:
+                    return None
+            return None
+    fr_text = _FR_TEXT_DATE_RE.fullmatch(value)
+    if fr_text:
+        month = _FR_MONTHS.get(fr_text.group(2).lower())
+        if month is None:
+            return None
+        try:
+            original = date(int(fr_text.group(3)), month, int(fr_text.group(1)))
         except ValueError:
             return None
         shifted = original + timedelta(days=delta_days)
-        separator = dmy.group(2)
-        return shifted.strftime(f"%d{separator}%m{separator}%Y")
+        return f"{shifted.day} {_FR_MONTH_NAMES[shifted.month]} {shifted.year}"
+    en_mdy = _EN_TEXT_DATE_MDY_RE.fullmatch(value)
+    if en_mdy:
+        month = _EN_MONTHS.get(en_mdy.group(1).lower())
+        if month is None:
+            return None
+        try:
+            original = date(int(en_mdy.group(3)), month, int(en_mdy.group(2)))
+        except ValueError:
+            return None
+        shifted = original + timedelta(days=delta_days)
+        comma = "," if "," in value else ""
+        return f"{_EN_MONTH_NAMES[shifted.month]} {shifted.day}{comma} {shifted.year}"
+    en_dmy = _EN_TEXT_DATE_DMY_RE.fullmatch(value)
+    if en_dmy:
+        month = _EN_MONTHS.get(en_dmy.group(2).lower())
+        if month is None:
+            return None
+        try:
+            original = date(int(en_dmy.group(3)), month, int(en_dmy.group(1)))
+        except ValueError:
+            return None
+        shifted = original + timedelta(days=delta_days)
+        return f"{shifted.day} {_EN_MONTH_NAMES[shifted.month]} {shifted.year}"
     parsed = parse_date_value(value)
     if parsed is not None:
         shifted = parsed + timedelta(days=delta_days)

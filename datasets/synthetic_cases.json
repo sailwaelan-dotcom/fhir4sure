@@ -5,10 +5,10 @@
     {
       "id": "fr-eponym-pure-01",
       "language": "fr",
-      "description": "Pure eponyms must survive with no PII collision.",
+      "description": "Multi-paragraph note: pure eponyms, distance unit (50 m.), and textual date survive.",
       "input": {
         "mode": "raw",
-        "text": "Syndrome de Cushing exploré. Score de Glasgow à 14/15, phototype de Fitzpatrick III, échelle de Bristol type 4, signe de Murphy négatif.",
+        "text": "Consultation du 12 mars 2025.\nMotif : Syndrome de Cushing exploré. Marche 50 m. Après repos, TA 12/8.\nScore de Glasgow à 14/15, phototype de Fitzpatrick III, échelle de Bristol type 4, signe de Murphy négatif.",
         "metadata": {
           "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
         }
@@ -16,18 +16,20 @@
       "expect": {
         "outcome": "pseudonymized",
         "must_preserve": ["Syndrome de Cushing", "Score de Glasgow", "Fitzpatrick", "Bristol", "Murphy"],
-        "must_not_leak": ["Jean Dupont"],
-        "clinical_invariants": ["14/15"],
+        "must_not_leak": ["Jean Dupont", "12 mars 2025"],
+        "must_contain": ["50 m. Après repos"],
+        "clinical_invariants": ["14/15", "TA 12/8"],
+        "min_date_shifts": 1,
         "roundtrip": {"mode": "exact_text"}
       }
     },
     {
       "id": "fr-clear-collision-01",
       "language": "fr",
-      "description": "Clear surname/eponym collision: honorific span masked, clinical span preserved.",
+      "description": "Multi-paragraph collision: Jean Cushing & M. Cushing corefer to [PATIENT_1]; clinical span preserved.",
       "input": {
         "mode": "raw",
-        "text": "M. Cushing présente un syndrome de Cushing. TA 12/8, pas d'allergie connue.",
+        "text": "Jean Cushing vu en consultation par Dr. House.\nM. Cushing présente un syndrome de Cushing. TA 12/8, pas d'allergie connue.",
         "metadata": {
           "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Cushing"}]}
         }
@@ -35,14 +37,14 @@
       "expect": {
         "outcome": "pseudonymized",
         "must_preserve": ["syndrome de Cushing"],
-        "must_not_leak": ["Jean Cushing", "M. Cushing"],
+        "must_not_leak": ["Jean Cushing", "M. Cushing", "House"],
+        "must_contain": ["[PATIENT_1] vu en consultation", "M. [PATIENT_1] présente un syndrome de Cushing"],
         "clinical_invariants": ["TA 12/8", "pas d'allergie connue"],
         "collision": {
           "kind": "clear",
           "preserved": ["syndrome de Cushing"],
-          "masked_surfaces": ["M. Cushing"]
-        },
-        "roundtrip": {"mode": "exact_text"}
+          "masked_surfaces": ["M. Cushing", "Jean Cushing"]
+        }
       }
     },
     {
@@ -289,17 +291,17 @@
     {
       "id": "fr-nir-01",
       "language": "fr",
-      "description": "French NIR/INS with a valid mod-97 key is tokenized.",
+      "description": "French NIR/INS including Corsica 2A with valid mod-97 keys are tokenized.",
       "input": {
         "mode": "raw",
-        "text": "NIR 1 85 03 75 001 001 82. TA 12/8.",
+        "text": "NIR 1 85 03 75 001 001 82 et Corse 2 90 12 2A 001 001 85. TA 12/8.",
         "metadata": {
           "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
         }
       },
       "expect": {
         "outcome": "pseudonymized",
-        "must_not_leak": ["Jean Dupont", "1 85 03 75 001 001 82"],
+        "must_not_leak": ["Jean Dupont", "1 85 03 75 001 001 82", "2 90 12 2A 001 001 85"],
         "clinical_invariants": ["TA 12/8"],
         "roundtrip": {"mode": "exact_text"}
       }
@@ -587,7 +589,7 @@
     {
       "id": "fr-age-cap-01",
       "language": "fr",
-      "description": "Birth dates older than the Safe Harbor threshold are capped.",
+      "description": "Birth dates older than the Safe Harbor threshold are capped in FHIR and prose.",
       "input": {
         "mode": "raw",
         "text": "Patient né en 1930, TA 12/8.",
@@ -601,9 +603,10 @@
       },
       "expect": {
         "outcome": "pseudonymized",
-        "must_not_leak": ["Jean Dupont", "1930-05-04"],
-        "must_contain": ["1900-01-01"],
+        "must_not_leak": ["Jean Dupont", "1930-05-04", "1930"],
+        "must_contain": ["1900-01-01", "1900"],
         "clinical_invariants": ["TA 12/8"],
+        "min_date_shifts": 1,
         "roundtrip": {"mode": "exact_text"}
       }
     },
@@ -646,7 +649,9 @@
       "expect": {
         "outcome": "pseudonymized",
         "must_preserve": ["Syndrome de Gilbert"],
-        "must_not_leak": ["Léa Martin", "Mme Martin", "0470 12 34 56", "lea.martin@example.be"],
+        "must_not_leak": ["Léa Martin", "Mme Martin", "0470 12 34 56", "lea.martin@example.be", "@example.be", "05/06/1980"],
+        "must_contain": ["[PHONE_1]", "[EMAIL_1]"],
+        "min_date_shifts": 1,
         "roundtrip": {"mode": "exact_text"}
       }
     },

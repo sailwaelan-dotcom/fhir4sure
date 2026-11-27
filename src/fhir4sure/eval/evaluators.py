@@ -36,7 +36,6 @@ from fhir4sure.logging_utils import KindOnlyJsonFormatter
 from fhir4sure.policy import DEFAULT_POLICY, GatePolicy, PrivacyPolicy
 from fhir4sure.proxy import (
     PseudonymizeResult,
-    get_default_keyring,
     get_default_lexicon,
     pseudonymize,
 )
@@ -415,6 +414,11 @@ def evaluate_case(
         if str(marker) in search_text:
             report.expectation_failures.append("forbidden_marker_present")
             break
+    min_date_shifts = expect.get("min_date_shifts")
+    if min_date_shifts is not None and result.manifest.get("date_shift_count", 0) < int(
+        min_date_shifts
+    ):
+        report.expectation_failures.append("date_shift_missing")
     return report
 
 
@@ -538,7 +542,7 @@ def evaluate_dataset(
 ) -> GateReport:
     policy = policy or DEFAULT_POLICY
     lexicon = lexicon or get_default_lexicon()
-    keyring = keyring or get_default_keyring()
+    keyring = keyring or KeyRing.from_env(allow_ephemeral=True)
     data = json.loads(Path(dataset_path).read_text(encoding="utf-8"))
     cases = data.get("cases")
     if not isinstance(cases, list) or not cases:

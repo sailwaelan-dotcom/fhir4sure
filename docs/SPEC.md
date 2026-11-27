@@ -7,7 +7,7 @@
 
 ## 1. Purpose and Scope
 
-FHIR 4sure is a production-deployable **HL7 FHIR R4B pseudonymization and eponym-safe privacy proxy**. It sits between an internal healthcare information system (EHR/HIS) and an external language model, and is paired with a deterministic **Policy-as-Code CI/CD release gate**.
+FHIR 4sure is a **Reference Architecture & RUO HL7 FHIR R4B pseudonymization and eponym-safe privacy proxy**. It sits between an internal healthcare information system (EHR/HIS) and an external language model, and is paired with a deterministic **Policy-as-Code CI/CD release gate**.
 
 In scope:
 

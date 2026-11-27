@@ -348,3 +348,259 @@ def test_bell_and_lyme_eponyms_are_in_lexicon_and_preserved(lexicon, keyring) ->
     )
     assert result.outcome == "pseudonymized"
     assert result.text == "Bell's palsy and Lyme disease documented."
+
+
+def test_eu_and_us_and_textual_dates_are_shifted_not_phones(lexicon, keyring) -> None:
+    text = (
+        "Mme Martin, née le 05/06/1980, vue le 03/25/2025 et le 12 mars 2025 "
+        "(March 12, 2025), tél 0470 12 34 56, lea.martin@example.be."
+    )
+    result = pseudonymize(
+        text=text,
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Léa"], "family": "Martin"}],
+            }
+        },
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+        delta_days=30,
+    )
+    assert result.outcome == "pseudonymized"
+    assert result.text is not None
+    assert result.manifest["date_shift_count"] == 4
+    assert "05/06/1980" not in result.text
+    assert "03/25/2025" not in result.text
+    assert "12 mars 2025" not in result.text
+    assert "March 12, 2025" not in result.text
+    assert "@example.be" not in result.text
+    assert "[EMAIL_1]." in result.text
+    assert "[PHONE_1]" in result.text
+    assert result.text.count("[PHONE_") == 1
+
+
+def test_dotted_honorifics_particles_and_distance_units(lexicon, keyring) -> None:
+    text = "Vu par Dr. House, Mme. Martin et M. de la Roche. Marche 50 m. Après repos, TA 12/8."
+    result = pseudonymize(text=text, language="fr", lexicon=lexicon, keyring=keyring)
+    assert result.outcome == "pseudonymized"
+    assert result.text is not None
+    assert "House" not in result.text
+    assert "Martin" not in result.text
+    assert "Roche" not in result.text
+    assert "50 m. Après repos" in result.text
+
+
+def test_corsican_nir_compact_and_spaced_are_tokenized(lexicon, keyring) -> None:
+    result = pseudonymize(
+        text="NIR 290122A00100185 et 2 90 12 2A 001 001 85.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert result.outcome == "pseudonymized"
+    assert result.text is not None
+    assert "290122A00100185" not in result.text
+    assert "2A" not in result.text
+    assert "[PHONE_" not in result.text
+    assert "[NATIONAL_ID_1]" in result.text
+
+
+def test_hyphenated_trigger_does_not_bypass_eponym_collision(lexicon, keyring) -> None:
+    result = pseudonymize(
+        text="His brother-in-law Murphy called.",
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Paul"], "family": "Murphy"}],
+            }
+        },
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert result.outcome == "blocked"
+    assert result.block_code is not None
+    assert result.block_code.value == "BLOCK_CONFLICT"
+
+
+def test_prose_birth_year_cap_and_safe_restoration(lexicon, keyring) -> None:
+    result = pseudonymize(
+        text="Patient né en 1930, TA 12/8.",
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Jean"], "family": "Dupont"}],
+                "birthDate": "1930-05-04",
+            }
+        },
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert result.outcome == "pseudonymized"
+    assert result.text is not None
+    assert "1930" not in result.text
+    assert "1900" in result.text
+    assert result.manifest["date_shift_count"] >= 1
+    assert result.payload is not None
+    assert result.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
+    restored = rehydrate(
+        result.sealed_context or "",
+        text=result.text,
+        payload=result.payload,
+        keyring=keyring,
+    )
+    assert restored.text == "Patient né en 1930, TA 12/8."
+    assert restored.payload is not None
+    assert restored.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
+
+
+def test_patient_coreference_links_full_name_and_honorific(lexicon, keyring) -> None:
+    result = pseudonymize(
+        text="Jean Cushing vu; M. Cushing stable.",
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Jean"], "family": "Cushing"}],
+            }
+        },
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert result.outcome == "pseudonymized"
+    assert result.text == "[PATIENT_1] vu; M. [PATIENT_1] stable."
+
+
+def test_related_person_contact_absolute_refs_and_attachment_url(lexicon, keyring) -> None:
+    bundle = {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+            {
+                "resource": {
+                    "resourceType": "Patient",
+                    "id": "jean-dupont",
+                    "name": [{"given": ["Jean"], "family": "Dupont"}],
+                    "contact": [{"name": {"given": ["Claire"], "family": "Moreau"}}],
+                }
+            },
+            {
+                "resource": {
+                    "resourceType": "RelatedPerson",
+                    "id": "rel-claire-moreau",
+                    "patient": {"reference": "https://ehr.local/fhir/Patient/jean-dupont"},
+                    "name": [{"given": ["Claire"], "family": "Moreau"}],
+                }
+            },
+            {
+                "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-jean-dupont",
+                    "status": "final",
+                    "code": {"text": "Note"},
+                    "valueString": "Accompagné de Claire Moreau.",
+                }
+            },
+        ],
+    }
+    res = pseudonymize(payload=bundle, language="fr", lexicon=lexicon, keyring=keyring)
+    assert res.outcome == "pseudonymized"
+    serialized = json.dumps(res.payload)
+    assert "Claire Moreau" not in serialized
+    assert "jean-dupont" not in serialized
+    assert "rel-claire-moreau" not in serialized
+    assert "obs-jean-dupont" not in serialized
+    assert "Patient/patient-1" in serialized
+
+    pdf_url_bundle = {
+        "resourceType": "DocumentReference",
+        "id": "d-url",
+        "status": "current",
+        "content": [
+            {
+                "attachment": {
+                    "contentType": "application/pdf",
+                    "url": "https://ehr.local/patients/jean-dupont/scan.pdf",
+                }
+            }
+        ],
+    }
+    blocked = pseudonymize(payload=pdf_url_bundle, language="fr", lexicon=lexicon, keyring=keyring)
+    assert blocked.outcome == "blocked"
+    assert blocked.block_code is not None
+    assert blocked.block_code.value == "BLOCK_UNSUPPORTED_BINARY"
+
+
+def test_lossless_fhir_human_name_and_address_roundtrip(lexicon, keyring) -> None:
+    bundle = {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+            {
+                "resource": {
+                    "resourceType": "Patient",
+                    "id": "p1",
+                    "name": [{"use": "official", "given": ["Jean"], "family": "Cushing"}],
+                    "address": [
+                        {
+                            "use": "home",
+                            "line": ["12 rue de la Paix"],
+                            "city": "Bruxelles",
+                            "postalCode": "1000",
+                        }
+                    ],
+                }
+            }
+        ],
+    }
+    res = pseudonymize(payload=bundle, language="fr", lexicon=lexicon, keyring=keyring)
+    assert res.outcome == "pseudonymized"
+    assert res.payload is not None
+    assert res.payload["entry"][0]["resource"]["name"][0]["text"] == "[PATIENT_1]"
+    restored = rehydrate(res.sealed_context or "", payload=res.payload, keyring=keyring)
+    assert restored.payload is not None
+    patient = restored.payload["entry"][0]["resource"]
+    assert patient["name"][0]["given"] == ["Jean"]
+    assert patient["name"][0]["family"] == "Cushing"
+    assert patient["address"][0]["city"] == "Bruxelles"
+    assert patient["address"][0]["postalCode"] == "1000"
+
+
+def test_fail_closed_keyring_readyz_body_limit_and_sync_routes(
+    lexicon, keyring, monkeypatch
+) -> None:
+    import inspect
+
+    from fhir4sure.detectors.ner import load_ner_from_env
+    from fhir4sure.proxy import load_adapter_from_env
+
+    with pytest.raises(RuntimeError):
+        KeyRing.from_env(environ={}, allow_ephemeral=False)
+
+    monkeypatch.delenv("FHIR4SURE_AEAD_KEYS", raising=False)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setenv("FHIR4SURE_ENV", "production")
+    unconfigured_app = create_app(lexicon=lexicon, keyring=None)
+    unconfigured_client = TestClient(unconfigured_app, raise_server_exceptions=False)
+    assert unconfigured_client.get("/readyz").status_code == 503
+    assert (
+        unconfigured_client.post("/v1/pseudonymize", json={"text": "TA 12/8."}).status_code == 503
+    )
+
+    sized_app = create_app(lexicon=lexicon, keyring=keyring, max_body_bytes=32)
+    sized_client = TestClient(sized_app, raise_server_exceptions=False)
+    oversized = sized_client.post("/v1/pseudonymize", json={"text": "A" * 100})
+    assert oversized.status_code == 413
+    assert oversized.json()["error"]["kind"] == "payload_too_large"
+
+    assert load_ner_from_env({"FHIR4SURE_NER_BACKEND": "null"}).name == "null"
+    assert (
+        load_adapter_from_env({"FHIR4SURE_UPSTREAM_ADAPTER": "echo", "FHIR4SURE_ENV": "dev"})
+        is not None
+    )
+    for route in sized_app.routes:
+        if getattr(route, "path", "") in {"/v1/pseudonymize", "/v1/rehydrate", "/v1/proxy/forward"}:
+            assert not inspect.iscoroutinefunction(route.endpoint)

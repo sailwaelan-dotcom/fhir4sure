@@ -30,10 +30,13 @@ def _variant_pattern(variant: str) -> re.Pattern[str]:
 def _lookback_has_trigger(lookback: str, triggers: tuple[str, ...]) -> bool:
     stripped = lookback.rstrip()
     for trigger in triggers:
-        folded_trigger = fold(trigger)
-        if stripped.endswith(folded_trigger):
-            return True
-        if stripped.endswith(folded_trigger + " "):
+        folded_trigger = fold(trigger).strip()
+        if not folded_trigger:
+            continue
+        if re.search(
+            r"(?:^|(?<![a-zà-ÿ0-9-]))" + re.escape(folded_trigger) + r"$",
+            stripped,
+        ):
             return True
     return False
 

@@ -10,6 +10,7 @@ no exception messages (ADR-0006 / hazard ``H-07``).
 
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from contextlib import suppress
@@ -29,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fhir4sure import __version__
 from fhir4sure.crypto import KeyRing, SealedContextError
-from fhir4sure.detectors.ner import NerDetector
+from fhir4sure.detectors.ner import NerDetector, load_ner_from_env
 from fhir4sure.errors import BlockCode, ErrorKind, Fhir4SureError
 from fhir4sure.lexicon.loader import EponymLexicon
 from fhir4sure.logging_utils import get_logger, log_event
@@ -37,8 +38,8 @@ from fhir4sure.policy import DEFAULT_POLICY, AmbiguityMode, PrivacyPolicy
 from fhir4sure.proxy import (
     LlmAdapter,
     forward,
-    get_default_keyring,
     get_default_lexicon,
+    load_adapter_from_env,
     pseudonymize,
     rehydrate,
 )
@@ -145,20 +146,32 @@ def create_app(
     keyring: KeyRing | None = None,
     adapter: LlmAdapter | None = None,
     ner: NerDetector | None = None,
+    max_body_bytes: int | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="FHIR 4sure",
         version=__version__,
         description=(
-            "HL7 FHIR R4B pseudonymization and eponym-safe privacy proxy. "
-            "Research Use Only; not a Medical Device."
+            "HL7 FHIR R4B pseudonymization and eponym-safe privacy proxy "
+            "(Reference Architecture — Research Use Only; not a Medical Device)."
         ),
     )
     app.state.policy = policy or DEFAULT_POLICY
     app.state.lexicon = lexicon or get_default_lexicon()
-    app.state.keyring = keyring or get_default_keyring()
-    app.state.adapter = adapter
-    app.state.ner = ner
+    if keyring is not None:
+        app.state.keyring = keyring
+    else:
+        try:
+            app.state.keyring = KeyRing.from_env()
+        except RuntimeError:
+            app.state.keyring = None
+    app.state.adapter = adapter if adapter is not None else load_adapter_from_env()
+    app.state.ner = ner if ner is not None else load_ner_from_env()
+    app.state.max_body_bytes = (
+        max_body_bytes
+        if max_body_bytes is not None
+        else int(os.environ.get("FHIR4SURE_MAX_BODY_BYTES", "1048576"))
+    )
 
     registry = CollectorRegistry()
     app.state.registry = registry
@@ -184,6 +197,24 @@ def create_app(
     async def request_context(request: Request, call_next: Any) -> Any:
         request.state.request_id = str(uuid.uuid4())
         started = time.perf_counter()
+        content_length = request.headers.get("content-length")
+        if content_length is not None:
+            with suppress(ValueError):
+                if int(content_length) > app.state.max_body_bytes:
+                    return _error_response(
+                        request,
+                        BlockCode.BLOCK_POLICY_VIOLATION.value,
+                        ErrorKind.PAYLOAD_TOO_LARGE.value,
+                        413,
+                    )
+        body_bytes = await request.body()
+        if len(body_bytes) > app.state.max_body_bytes:
+            return _error_response(
+                request,
+                BlockCode.BLOCK_POLICY_VIOLATION.value,
+                ErrorKind.PAYLOAD_TOO_LARGE.value,
+                413,
+            )
         response = await call_next(request)
         elapsed = time.perf_counter() - started
         with suppress(Exception):
@@ -236,22 +267,34 @@ def create_app(
         )
 
     @app.get("/healthz")
-    async def healthz() -> dict[str, str]:
+    def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.get("/readyz")
-    async def readyz() -> dict[str, str]:
+    def readyz() -> Response:
         ready = app.state.lexicon is not None and app.state.keyring is not None
-        return {"status": "ready" if ready else "not_ready"}
+        if not ready:
+            return JSONResponse(
+                status_code=503,
+                content={"status": "not_ready", "kind": ErrorKind.NOT_READY.value},
+            )
+        return JSONResponse(status_code=200, content={"status": "ready"})
 
     @app.get("/metrics")
-    async def metrics() -> Response:
+    def metrics() -> Response:
         return Response(generate_latest(app.state.registry), media_type=CONTENT_TYPE_LATEST)
 
     @app.post("/v1/pseudonymize", response_model=PseudonymizeResponse)
-    async def pseudonymize_endpoint(
+    def pseudonymize_endpoint(
         request: Request, body: PseudonymizeRequest
     ) -> PseudonymizeResponse | JSONResponse:
+        if app.state.keyring is None:
+            return _error_response(
+                request,
+                BlockCode.BLOCK_POLICY_VIOLATION.value,
+                ErrorKind.NOT_READY.value,
+                503,
+            )
         active_policy = body.policy(app.state.policy)
         result = pseudonymize(
             payload=body.payload,
@@ -285,9 +328,16 @@ def create_app(
         )
 
     @app.post("/v1/rehydrate", response_model=RehydrateResponse)
-    async def rehydrate_endpoint(
+    def rehydrate_endpoint(
         request: Request, body: RehydrateRequest
     ) -> RehydrateResponse | JSONResponse:
+        if app.state.keyring is None:
+            return _error_response(
+                request,
+                BlockCode.BLOCK_POLICY_VIOLATION.value,
+                ErrorKind.NOT_READY.value,
+                503,
+            )
         result = rehydrate(
             body.sealed_context,
             text=body.text,
@@ -305,9 +355,14 @@ def create_app(
         )
 
     @app.post("/v1/proxy/forward", response_model=ForwardResponse)
-    async def forward_endpoint(
-        request: Request, body: ForwardRequest
-    ) -> ForwardResponse | JSONResponse:
+    def forward_endpoint(request: Request, body: ForwardRequest) -> ForwardResponse | JSONResponse:
+        if app.state.keyring is None:
+            return _error_response(
+                request,
+                BlockCode.BLOCK_POLICY_VIOLATION.value,
+                ErrorKind.NOT_READY.value,
+                503,
+            )
         if app.state.adapter is None:
             return _error_response(
                 request,

@@ -99,8 +99,30 @@ _DATE_KEYS = {
     "dateTime",
 }
 
-_SENSITIVE_ID_TYPES = frozenset({"Patient", "Practitioner", "Organization", "Location"})
-_REFERENCE_RE = re.compile(r"^(Patient|Practitioner|Organization|Location)/([^\s/]+)$")
+_SENSITIVE_ID_TYPES = frozenset(
+    {"Patient", "RelatedPerson", "Practitioner", "Organization", "Location"}
+)
+_OPAQUE_ID_TYPES = frozenset(
+    {
+        "Patient",
+        "RelatedPerson",
+        "Practitioner",
+        "Organization",
+        "Location",
+        "Observation",
+        "Condition",
+        "DocumentReference",
+        "DiagnosticReport",
+        "Encounter",
+        "AllergyIntolerance",
+        "MedicationRequest",
+        "Procedure",
+    }
+)
+_REFERENCE_RE = re.compile(
+    r"^(?:https?://[^/\s]+(?:/[^/\s]+)*/)?"
+    r"(Patient|RelatedPerson|Practitioner|Organization|Location|Observation|Condition|DocumentReference|DiagnosticReport|Encounter|AllergyIntolerance|MedicationRequest|Procedure)/([^\s/?#]+)$"
+)
 
 _HUMAN_NAME_KEYS = {"family", "given", "prefix", "suffix", "text"}
 _ADDRESS_KEYS = {"line", "city", "postalCode", "country", "text"}
@@ -158,6 +180,7 @@ def extract_anchors_from_fhir(payload: dict[str, Any]) -> list[Anchor]:
     anchors: list[Anchor] = []
     role_for_type = {
         "Patient": "patient",
+        "RelatedPerson": "related_person",
         "Practitioner": "practitioner",
         "Organization": "organization",
         "Location": "location",
@@ -298,7 +321,7 @@ class FhirScrubber:
         return result
 
     def _should_mask_resource(self, resource_type: str) -> bool:
-        if resource_type == "Patient":
+        if resource_type in {"Patient", "RelatedPerson"}:
             return True
         if resource_type == "Practitioner":
             return self.policy.mask_practitioner
@@ -308,16 +331,19 @@ class FhirScrubber:
             return self.policy.mask_location
         return False
 
+    def _should_remap_id(self, resource_type: str) -> bool:
+        if resource_type in _SENSITIVE_ID_TYPES:
+            return self._should_mask_resource(resource_type)
+        return resource_type in _OPAQUE_ID_TYPES
+
     def _walk_string(
         self, value: str, path: str, parent_key: str | None, resource_type: str
     ) -> str:
-        if parent_key == "id" and resource_type in _SENSITIVE_ID_TYPES:
-            if self._should_mask_resource(resource_type):
-                return self.session.fhir_id_for(resource_type, value)
-            return value
+        if parent_key == "id" and self._should_remap_id(resource_type):
+            return self.session.fhir_id_for(resource_type, value)
         if parent_key == "reference":
             match = _REFERENCE_RE.match(value.strip())
-            if match and self._should_mask_resource(match.group(1)):
+            if match and self._should_remap_id(match.group(1)):
                 ref_type, ref_id = match.group(1), match.group(2)
                 return f"{ref_type}/{self.session.fhir_id_for(ref_type, ref_id)}"
             return value
@@ -378,7 +404,9 @@ class FhirScrubber:
 
     @staticmethod
     def _is_attachment(value: dict[str, Any]) -> bool:
-        return "data" in value and "resourceType" not in value
+        return "resourceType" not in value and (
+            "data" in value or ("url" in value and "contentType" in value)
+        )
 
     def _scrub_human_name(
         self, value: dict[str, Any], path: str, resource_type: str
@@ -406,7 +434,8 @@ class FhirScrubber:
         if resource_type == "Practitioner" and not self.policy.mask_practitioner:
             return value
         kind = Kind.PRACTITIONER.value if resource_type == "Practitioner" else Kind.PATIENT.value
-        token = self.session.token_for(kind, full_name)
+        entity_key = f"{resource_type.lower()}:{fold(full_name)}"
+        token = self.session.token_for(kind, full_name, entity_key=entity_key)
         decision = SpanDecision(
             start=0,
             end=len(full_name),
@@ -415,11 +444,13 @@ class FhirScrubber:
             value=full_name,
             source="structured_human_name",
             confidence=1.0,
+            entity_key=entity_key,
             replacement=token,
             out_start=0,
             out_end=len(token),
         )
         self.session.add_field_audit(path, full_name, token, [decision])
+        self.session.structured_restorations[path] = copy.deepcopy(value)
         result: dict[str, Any] = {"text": token}
         if isinstance(value.get("use"), str):
             result["use"] = value["use"]
@@ -461,6 +492,7 @@ class FhirScrubber:
             out_end=len(token),
         )
         self.session.add_field_audit(path, full_address, token, [decision])
+        self.session.structured_restorations[path] = copy.deepcopy(value)
         result: dict[str, Any] = {"text": token}
         for key in ("use", "type"):
             if isinstance(value.get(key), str):
@@ -534,6 +566,9 @@ class FhirScrubber:
     ) -> dict[str, Any]:
         raw_content_type = value.get("contentType")
         data = value.get("data")
+        url = value.get("url")
+        if url is not None and data is None:
+            raise BlockedError(BlockCode.BLOCK_UNSUPPORTED_BINARY, ErrorKind.BINARY_ATTACHMENT)
         if data is None:
             return value
         if not isinstance(raw_content_type, str) or not isinstance(data, str):
@@ -774,8 +809,9 @@ def rehydrate_fhir_payload(
     payload: Any,
     mapping: dict[str, str],
     date_shifts: Any = (),
+    structured_restorations: dict[str, Any] | None = None,
 ) -> tuple[Any, int, int, list[str]]:
-    """Rehydrate FHIR strings and Base64 textual attachments in place."""
+    """Rehydrate FHIR strings, structured names/addresses, and Base64 attachments."""
 
     from fhir4sure.crypto import rehydrate_text
 
@@ -783,9 +819,13 @@ def rehydrate_fhir_payload(
     dates_restored = 0
     unknown: list[str] = []
     shifts = tuple(date_shifts)
+    restorations = structured_restorations or {}
 
-    def walk(value: Any) -> Any:
+    def walk(value: Any, path: str) -> Any:
         nonlocal rehydrated, dates_restored
+        if path in restorations and isinstance(value, dict):
+            rehydrated += 1
+            return copy.deepcopy(restorations[path])
         if isinstance(value, str):
             result = rehydrate_text(value, mapping, shifts)
             rehydrated += result.rehydrated_count
@@ -795,7 +835,7 @@ def rehydrate_fhir_payload(
                     unknown.append(token)
             return result.text
         if isinstance(value, list):
-            return [walk(item) for item in value]
+            return [walk(item, f"{path}[{index}]") for index, item in enumerate(value)]
         if isinstance(value, dict):
             content_type = value.get("contentType")
             data = value.get("data")
@@ -817,12 +857,14 @@ def rehydrate_fhir_payload(
                         )
                         for key, item in value.items():
                             if key != "data":
-                                result_dict[key] = walk(item)
+                                result_dict[key] = walk(item, f"{path}.{key}")
                         return result_dict
                     except (binascii.Error, UnicodeDecodeError, ValueError):
                         pass
-            return {key: walk(item) for key, item in value.items()}
+            current_path = path if path else str(value.get("resourceType", path))
+            return {key: walk(item, f"{current_path}.{key}") for key, item in value.items()}
         return value
 
-    output = walk(payload)
+    root_path = str(payload.get("resourceType", "")) if isinstance(payload, dict) else ""
+    output = walk(payload, root_path)
     return output, rehydrated, dates_restored, sorted(unknown)

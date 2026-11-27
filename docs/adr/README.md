@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADR) — FHIR 4sure
 
-This directory records the locked architectural, clinical-safety, cryptographic, and governance decisions for **FHIR 4sure** — a production-deployable **HL7 FHIR R4B Pseudonymization & Eponym-Safe Privacy Proxy** between internal healthcare systems (EHR / HIS) and external language models, paired with a deterministic **Policy-as-Code CI/CD Release Gate**.
+This directory records the locked architectural, clinical-safety, cryptographic, and governance decisions for **FHIR 4sure** — a **Reference Architecture & RUO HL7 FHIR R4B Pseudonymization & Eponym-Safe Privacy Proxy** between internal healthcare systems (EHR / HIS) and external language models, paired with a deterministic **Policy-as-Code CI/CD Release Gate**.
 
 > **Regulatory & Scope Framing**: FHIR 4sure performs **ephemeral pseudonymization under GDPR Art. 4(5)**, not irreversible anonymization. It is **not** a Medical Device under EU MDR and does **not** perform clinical decision support.
 

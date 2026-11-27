@@ -8,7 +8,7 @@
 
 ## Context and Problem Statement
 
-The initial repository scaffold (`v0`) implemented an offline post-extraction evaluation harness for clinical scribes (checking `CRITICAL_ALLERGY_OMISSION`, `CRITICAL_RED_FLAG_OMISSION`, `DOSAGE_MISMATCH`, `NEGATION_FLIP`, and scribe hallucinations). That scope does not address the target product: a **production-deployable privacy intermediary** sitting between an internal healthcare system (EHR / HIS) and an external language model, capable of pseudonymizing payloads into **HL7 FHIR R4B** while preserving clinical eponyms (e.g., *Bristol*, *Fitzpatrick*, *Takotsubo*, *Cushing*) and safely arbitrating collisions when a patient or location shares a name with an eponym.
+The initial repository scaffold (`v0`) implemented an offline post-extraction evaluation harness for clinical scribes (checking `CRITICAL_ALLERGY_OMISSION`, `CRITICAL_RED_FLAG_OMISSION`, `DOSAGE_MISMATCH`, `NEGATION_FLIP`, and scribe hallucinations). That scope does not address the target product: a **Reference Architecture & RUO privacy intermediary** sitting between an internal healthcare system (EHR / HIS) and an external language model, capable of pseudonymizing payloads into **HL7 FHIR R4B** while preserving clinical eponyms (e.g., *Bristol*, *Fitzpatrick*, *Takotsubo*, *Cushing*) and safely arbitrating collisions when a patient or location shares a name with an eponym.
 
 Keeping legacy clinical-scribe grading mixed into the same repository creates severe scope dilution, conflicting schema assumptions, and false safety signals. At the same time, deploying a runtime privacy proxy without a deterministic Policy-as-Code CI gate invites silent regressions whenever rules, lexicons, or parsers change.
 

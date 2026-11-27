@@ -72,7 +72,11 @@ class Pseudonymizer:
                 decisions=resolution.decisions,
                 blocked_code=resolution.blocked_code,
             )
-        date_hits = detect_dates(text, protected)
+        date_hits = detect_dates(
+            text,
+            protected,
+            max_exposed_age=self.policy.max_exposed_age,
+        )
         rendered = render_text(
             text=text,
             resolution=resolution,
@@ -86,7 +90,7 @@ class Pseudonymizer:
 
     def _replacement_for(self, decision: SpanDecision) -> str:
         kind = decision.kind if decision.kind in _TOKEN_KINDS else Kind.PATIENT.value
-        return self.session.token_for(kind, decision.value)
+        return self.session.token_for(kind, decision.value, entity_key=decision.entity_key)
 
 
 _TOKEN_KINDS = {

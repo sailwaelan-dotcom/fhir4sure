@@ -38,6 +38,8 @@ class ErrorKind(StrEnum):
     TAMPERED_CONTEXT = "tampered_context"
     UNKNOWN_KEY = "unknown_key"
     MALFORMED_CONTEXT = "malformed_context"
+    PAYLOAD_TOO_LARGE = "payload_too_large"
+    NOT_READY = "not_ready"
 
 
 class Fhir4SureError(Exception):

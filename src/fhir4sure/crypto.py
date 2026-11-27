@@ -94,10 +94,12 @@ class PseudonymizationSession:
             else derive_date_delta(request_id, policy, secret_key=delta_secret)
         )
         self._by_key: dict[tuple[str, str], str] = {}
+        self._by_entity: dict[tuple[str, str], str] = {}
         self._records: dict[str, MappingRecord] = {}
         self._counters: Counter[str] = Counter()
         self._fhir_ids: dict[tuple[str, str], str] = {}
         self._fhir_id_counters: Counter[str] = Counter()
+        self.structured_restorations: dict[str, Any] = {}
         self.date_shifts: list[tuple[str, str]] = []
         self.audits: list[FieldAudit] = []
         self.unknown_placeholders: list[str] = []
@@ -110,7 +112,7 @@ class PseudonymizationSession:
         if existing is not None:
             return existing
         self._fhir_id_counters[resource_type] += 1
-        prefix = _FHIR_ID_PREFIX.get(resource_type, "resource")
+        prefix = _FHIR_ID_PREFIX.get(resource_type, resource_type.lower())
         opaque = f"{prefix}-{self._fhir_id_counters[resource_type]}"
         self._fhir_ids[key] = opaque
         return opaque
@@ -119,26 +121,37 @@ class PseudonymizationSession:
         """Clear transient PII mappings from RAM at the end of a request."""
 
         self._by_key.clear()
+        self._by_entity.clear()
         self._records.clear()
         self._counters.clear()
         self._fhir_ids.clear()
         self._fhir_id_counters.clear()
+        self.structured_restorations.clear()
         self.date_shifts.clear()
         self.audits.clear()
         self.unknown_placeholders.clear()
         self.delta_days = 0
 
-    def token_for(self, kind: str, value: str) -> str:
+    def token_for(self, kind: str, value: str, entity_key: str | None = None) -> str:
         if kind not in _ALLOWED_KINDS:
             raise ValueError(f"unsupported token kind: {kind}")
         key = (kind, fold(value))
+        if entity_key is not None:
+            existing_entity = self._by_entity.get((kind, entity_key))
+            if existing_entity is not None:
+                self._by_key.setdefault(key, existing_entity)
+                return existing_entity
         existing = self._by_key.get(key)
         if existing is not None:
+            if entity_key is not None:
+                self._by_entity.setdefault((kind, entity_key), existing)
             return existing
         self._counters[kind] += 1
         token = f"[{kind}_{self._counters[kind]}]"
         record = MappingRecord(token=token, kind=kind, value=value)
         self._by_key[key] = token
+        if entity_key is not None:
+            self._by_entity[(kind, entity_key)] = token
         self._records[token] = record
         return token
 
@@ -218,11 +231,24 @@ class KeyRing:
         return cls(keys={kid: secrets.token_bytes(32)}, active_kid=kid)
 
     @classmethod
-    def from_env(cls, environ: dict[str, str] | None = None) -> KeyRing:
+    def from_env(
+        cls,
+        environ: dict[str, str] | None = None,
+        *,
+        allow_ephemeral: bool | None = None,
+    ) -> KeyRing:
         env = os.environ if environ is None else environ
         raw_keys = env.get("FHIR4SURE_AEAD_KEYS")
         if not raw_keys:
-            return cls.ephemeral()
+            if allow_ephemeral is True:
+                return cls.ephemeral()
+            if allow_ephemeral is None:
+                mode = env.get("FHIR4SURE_ENV", "").strip().lower()
+                if mode in {"dev", "development", "test", "local"} or os.environ.get(
+                    "PYTEST_CURRENT_TEST"
+                ):
+                    return cls.ephemeral()
+            raise RuntimeError("FHIR4SURE_AEAD_KEYS is required outside dev mode")
         parsed = json.loads(raw_keys)
         if not isinstance(parsed, dict) or not parsed:
             raise ValueError("FHIR4SURE_AEAD_KEYS must be a non-empty JSON object")
@@ -247,6 +273,7 @@ class SealedContext:
     mapping: dict[str, str]
     date_shifts: tuple[tuple[str, str], ...]
     delta_days: int
+    structured_restorations: dict[str, Any] = field(default_factory=dict)
 
 
 def _b64url_encode(value: bytes) -> str:
@@ -282,6 +309,7 @@ def seal_session(
             for record in session.records
         ],
         "date_shifts": [[shifted, original] for shifted, original in session.date_shifts],
+        "structured_fhir": session.structured_restorations,
     }
     plaintext = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     kid = keyring.active_kid
@@ -334,6 +362,9 @@ def open_sealed_context(token: str, keyring: KeyRing, now: float | None = None) 
         for item in payload.get("date_shifts", [])
         if isinstance(item, list) and len(item) == 2
     )
+    structured_fhir = payload.get("structured_fhir") or {}
+    if not isinstance(structured_fhir, dict):
+        structured_fhir = {}
     return SealedContext(
         request_id=str(payload["request_id"]),
         issued_at=int(payload["issued_at"]),
@@ -342,6 +373,7 @@ def open_sealed_context(token: str, keyring: KeyRing, now: float | None = None) 
         mapping=mapping,
         date_shifts=date_shifts,
         delta_days=int(payload.get("delta_days", 0)),
+        structured_restorations=structured_fhir,
     )
 
 
@@ -359,9 +391,13 @@ def _restore_dates(text: str, date_shifts: Iterable[tuple[str, str]]) -> tuple[s
     }
     if not mapping:
         return text, 0
-    pattern = re.compile(
-        "|".join(re.escape(shifted) for shifted in sorted(mapping, key=len, reverse=True))
-    )
+    parts: list[str] = []
+    for shifted in sorted(mapping, key=len, reverse=True):
+        if len(shifted) == 4 and shifted.isdigit():
+            parts.append(rf"\b{re.escape(shifted)}\b(?!-\d{{2}}-\d{{2}})")
+        else:
+            parts.append(re.escape(shifted))
+    pattern = re.compile("|".join(parts))
     restored = 0
 
     def _replace(match: re.Match[str]) -> str:

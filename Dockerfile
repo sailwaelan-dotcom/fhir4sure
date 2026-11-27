@@ -33,6 +33,13 @@ COPY --from=builder /wheels /wheels
 RUN python -m pip install --no-cache-dir /wheels/*.whl \
     && rm -rf /wheels
 
+# Runtime environment variables:
+#   FHIR4SURE_AEAD_KEYS (required outside FHIR4SURE_ENV=dev)
+#   FHIR4SURE_AEAD_ACTIVE_KID (optional, defaults to first key)
+#   FHIR4SURE_AEAD_REVOKED_KIDS (optional comma-separated list)
+#   FHIR4SURE_NER_BACKEND=null|spacy (optional, default: null)
+#   FHIR4SURE_UPSTREAM_ADAPTER=none|http|echo (optional, default: none)
+#   FHIR4SURE_MAX_BODY_BYTES=1048576 (optional, default: 1 MiB)
 WORKDIR /app
 USER 10001:10001
 

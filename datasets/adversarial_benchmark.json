@@ -1,0 +1,56 @@
+{
+  "version": "1.0.0",
+  "description": "Adversarial recall benchmark (100% synthetic). Deliberately probes the NullNerDetector threat boundary on unanchored free prose; expected to show <1.0 recall without local NER.",
+  "cases": [
+    {
+      "id": "adv-unanchored-third-party-01",
+      "language": "fr",
+      "description": "Unanchored third-party first name without honorific.",
+      "input": {
+        "mode": "raw",
+        "text": "Patient accompagné par Kevin aux urgences ce matin. TA 12/8.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont", "Kevin"],
+        "clinical_invariants": ["TA 12/8"]
+      }
+    },
+    {
+      "id": "adv-unanchored-colleague-02",
+      "language": "en",
+      "description": "Unanchored English companion name without honorific.",
+      "input": {
+        "mode": "raw",
+        "text": "Arrived with Samantha from Antwerp. Denies chest pain.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["John"], "family": "Smith"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["John Smith", "Samantha", "Antwerp"],
+        "clinical_invariants": ["Denies chest pain"]
+      }
+    },
+    {
+      "id": "adv-colloquial-date-03",
+      "language": "fr",
+      "description": "Short French textual date without year.",
+      "input": {
+        "mode": "raw",
+        "text": "Consultation le 14 juillet, bilan hépatique normal.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont"]
+      }
+    }
+  ]
+}

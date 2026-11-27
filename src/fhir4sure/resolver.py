@@ -36,6 +36,7 @@ class SpanDecision:
     value: str
     source: str
     confidence: float
+    entity_key: str | None = None
     replacement: str | None = None
     out_start: int | None = None
     out_end: int | None = None
@@ -165,6 +166,7 @@ def resolve_spans(
                     value=surface,
                     source=occurrence.anchor.source,
                     confidence=1.0 if occurrence.exact else 0.8,
+                    entity_key=occurrence.anchor.entity_key,
                 )
             )
         else:
@@ -198,6 +200,12 @@ def resolve_spans(
             )
         )
 
+    anchor_entity_by_surface: dict[tuple[str, str], str] = {
+        (anchor.kind, fold(anchor.value)): anchor.entity_key
+        for anchor in {occ.anchor for occ in anchor_occurrences}
+        if anchor.entity_key is not None
+    }
+
     for candidate in structured_candidates:
         if not _should_mask(candidate.kind, policy):
             continue
@@ -209,6 +217,7 @@ def resolve_spans(
             for decision in decisions
         ):
             continue
+        matched_entity = anchor_entity_by_surface.get((candidate.kind, fold(candidate.value)))
         decisions.append(
             SpanDecision(
                 start=candidate.start,
@@ -218,6 +227,7 @@ def resolve_spans(
                 value=candidate.value,
                 source=candidate.source,
                 confidence=candidate.confidence,
+                entity_key=matched_entity,
             )
         )
 
@@ -295,7 +305,7 @@ def render_text(
             for decision in resolution.decisions
         ):
             continue
-        shifted = shift_date_string(hit.value, delta_days)
+        shifted = shift_date_string(hit.value, delta_days, style=hit.style)
         if shifted is None or shifted == hit.value:
             continue
         edits.append((hit.start, hit.end, shifted, None))

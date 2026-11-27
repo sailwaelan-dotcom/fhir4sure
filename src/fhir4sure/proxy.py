@@ -12,7 +12,9 @@ No database, Redis or disk cache is used anywhere in this module.
 
 from __future__ import annotations
 
+import json
 import os
+import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -60,6 +62,68 @@ class LlmAdapter(Protocol):
     """Pluggable upstream adapter. Implementations must be local or remote."""
 
     def complete(self, *, payload: dict[str, Any], text: str) -> str | dict[str, Any]: ...
+
+
+class EchoDevAdapter:
+    """Development/smoke adapter that echoes pseudonymized content."""
+
+    name = "echo"
+
+    def complete(self, *, payload: dict[str, Any], text: str) -> str | dict[str, Any]:
+        return text if text else payload
+
+
+class HttpLlmAdapter:
+    """Minimal JSON-over-HTTP adapter for external model endpoints."""
+
+    name = "http"
+
+    def __init__(self, url: str, timeout_seconds: float = 30.0) -> None:
+        if not url.startswith(("https://", "http://")):
+            raise ValueError("FHIR4SURE_UPSTREAM_URL must be an http(s) URL")
+        self.url = url
+        self.timeout_seconds = timeout_seconds
+
+    def complete(self, *, payload: dict[str, Any], text: str) -> str | dict[str, Any]:
+        body = json.dumps({"payload": payload, "text": text}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(
+            self.url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:  # noqa: S310
+            raw = resp.read().decode("utf-8")
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return raw
+        if isinstance(parsed, dict) and "response" in parsed:
+            return parsed["response"]
+        return parsed
+
+
+def load_adapter_from_env(environ: dict[str, str] | None = None) -> LlmAdapter | None:
+    """Load an upstream adapter from environment variables, if configured."""
+
+    env = os.environ if environ is None else environ
+    kind = env.get("FHIR4SURE_UPSTREAM_ADAPTER", "none").strip().lower()
+    if kind in {"", "none", "null"}:
+        return None
+    if kind == "echo":
+        mode = env.get("FHIR4SURE_ENV", "").strip().lower()
+        if mode not in {"dev", "development", "test", "local"} and not os.environ.get(
+            "PYTEST_CURRENT_TEST"
+        ):
+            raise RuntimeError("FHIR4SURE_UPSTREAM_ADAPTER=echo is allowed only in dev/test mode")
+        return EchoDevAdapter()
+    if kind == "http":
+        url = env.get("FHIR4SURE_UPSTREAM_URL", "").strip()
+        if not url:
+            raise RuntimeError("FHIR4SURE_UPSTREAM_URL is required for http adapter")
+        timeout = float(env.get("FHIR4SURE_UPSTREAM_TIMEOUT_SECONDS", "30"))
+        return HttpLlmAdapter(url=url, timeout_seconds=timeout)
+    raise ValueError(f"unsupported FHIR4SURE_UPSTREAM_ADAPTER: {kind}")
 
 
 @dataclass
@@ -278,7 +342,10 @@ def rehydrate(
         unknown.extend(result.unknown_placeholders)
     if payload is not None:
         result_payload, payload_rehydrated, payload_dates, payload_unknown = rehydrate_fhir_payload(
-            payload, context.mapping, context.date_shifts
+            payload,
+            context.mapping,
+            context.date_shifts,
+            structured_restorations=context.structured_restorations,
         )
         output_payload = result_payload
         rehydrated += payload_rehydrated
@@ -346,7 +413,12 @@ def forward(
                 response = rehydrate_text(response, mapping, shifts).text
             elif isinstance(response, dict):
                 if response.get("resourceType") or "entry" in response:
-                    response, _, _, _ = rehydrate_fhir_payload(response, mapping, shifts)
+                    response, _, _, _ = rehydrate_fhir_payload(
+                        response,
+                        mapping,
+                        shifts,
+                        structured_restorations=result.session.structured_restorations,
+                    )
                 else:
                     response, _ = rehydrate_payload(response, mapping, shifts)
         return ForwardResult(
@@ -362,7 +434,9 @@ def forward(
 
 
 __all__ = [
+    "EchoDevAdapter",
     "ForwardResult",
+    "HttpLlmAdapter",
     "LlmAdapter",
     "PseudonymizeResult",
     "RehydrateResult",
@@ -370,6 +444,7 @@ __all__ = [
     "forward",
     "get_default_keyring",
     "get_default_lexicon",
+    "load_adapter_from_env",
     "pseudonymize",
     "rehydrate",
 ]

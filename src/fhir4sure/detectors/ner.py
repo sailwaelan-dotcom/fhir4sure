@@ -8,6 +8,7 @@ with a preserved clinical eponym.
 
 from __future__ import annotations
 
+import os
 from typing import Protocol
 
 from fhir4sure.detectors.base import Kind, Role, SpanCandidate
@@ -87,4 +88,18 @@ class SpacyNerDetector:
         return candidates
 
 
-__all__ = ["NerDetector", "NullNerDetector", "SpacyNerDetector"]
+def load_ner_from_env(environ: dict[str, str] | None = None) -> NerDetector:
+    """Instantiate the configured local NER backend from environment variables."""
+
+    env = os.environ if environ is None else environ
+    backend = env.get("FHIR4SURE_NER_BACKEND", "null").strip().lower()
+    if backend in {"", "null", "none"}:
+        return NullNerDetector()
+    if backend == "spacy":
+        model_fr = env.get("FHIR4SURE_SPACY_MODEL_FR", "fr_core_news_sm")
+        model_en = env.get("FHIR4SURE_SPACY_MODEL_EN") or None
+        return SpacyNerDetector(model=model_fr, model_en=model_en)
+    raise ValueError(f"unsupported FHIR4SURE_NER_BACKEND: {backend}")
+
+
+__all__ = ["NerDetector", "NullNerDetector", "SpacyNerDetector", "load_ner_from_env"]
