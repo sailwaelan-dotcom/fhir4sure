@@ -351,18 +351,21 @@ def test_bell_and_lyme_eponyms_are_in_lexicon_and_preserved(lexicon, keyring) ->
 
 
 def test_eu_and_us_and_textual_dates_are_shifted_not_phones(lexicon, keyring) -> None:
+    from fhir4sure.policy import SAFE_HARBOR_POLICY
+
     text = (
         "Mme Martin, née le 05/06/1980, vue le 03/25/2025 et le 12 mars 2025 "
         "(March 12, 2025), tél 0470 12 34 56, lea.martin@example.be."
     )
+    meta = {
+        "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Léa"], "family": "Martin"}],
+        }
+    }
     result = pseudonymize(
         text=text,
-        metadata={
-            "patient": {
-                "resourceType": "Patient",
-                "name": [{"given": ["Léa"], "family": "Martin"}],
-            }
-        },
+        metadata=meta,
         language="fr",
         lexicon=lexicon,
         keyring=keyring,
@@ -370,7 +373,8 @@ def test_eu_and_us_and_textual_dates_are_shifted_not_phones(lexicon, keyring) ->
     )
     assert result.outcome == "pseudonymized"
     assert result.text is not None
-    assert result.manifest["date_shift_count"] == 4
+    assert result.manifest["date_shift_count"] == 3
+    assert "[AGE_40_49]" in result.text
     assert "05/06/1980" not in result.text
     assert "03/25/2025" not in result.text
     assert "12 mars 2025" not in result.text
@@ -379,6 +383,17 @@ def test_eu_and_us_and_textual_dates_are_shifted_not_phones(lexicon, keyring) ->
     assert "[EMAIL_1]." in result.text
     assert "[PHONE_1]" in result.text
     assert result.text.count("[PHONE_") == 1
+
+    sh_result = pseudonymize(
+        text=text,
+        metadata=meta,
+        language="fr",
+        policy=SAFE_HARBOR_POLICY,
+        lexicon=lexicon,
+        keyring=keyring,
+        delta_days=30,
+    )
+    assert sh_result.manifest["date_shift_count"] == 4
 
 
 def test_dotted_honorifics_particles_and_distance_units(lexicon, keyring) -> None:
@@ -426,39 +441,61 @@ def test_hyphenated_trigger_does_not_bypass_eponym_collision(lexicon, keyring) -
 
 
 def test_prose_birth_year_cap_and_safe_restoration(lexicon, keyring) -> None:
-    result = pseudonymize(
+    from fhir4sure.policy import SAFE_HARBOR_POLICY
+
+    meta = {
+        "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Jean"], "family": "Dupont"}],
+            "birthDate": "1930-05-04",
+        }
+    }
+    text = "Patient né en 1930, né le 04/05/1930, âgé de 96 ans. Apport 1900 kcal/j, TA 12/8."
+    eu_res = pseudonymize(text=text, metadata=meta, language="fr", lexicon=lexicon, keyring=keyring)
+    assert eu_res.outcome == "pseudonymized"
+    assert eu_res.text is not None
+    assert "1930" not in eu_res.text
+    assert "96 ans" not in eu_res.text
+    assert "[AGE_90_PLUS]" in eu_res.text
+    assert "1900 kcal/j" in eu_res.text
+    assert eu_res.payload is not None
+    assert "birthDate" not in eu_res.payload["entry"][0]["resource"]
+    eu_restored = rehydrate(
+        eu_res.sealed_context or "",
+        text=eu_res.text,
+        payload=eu_res.payload,
+        keyring=keyring,
+    )
+    assert eu_restored.text is not None
+    assert "1900 kcal/j" in eu_restored.text
+    assert "1930 kcal/j" not in eu_restored.text
+    assert eu_restored.payload is not None
+    assert eu_restored.payload["entry"][0]["resource"]["birthDate"] == "1930-05-04"
+
+    sh_res = pseudonymize(
         text="Patient né en 1930, né le 04/05/1930. Apport 1900 kcal/j, TA 12/8.",
-        metadata={
-            "patient": {
-                "resourceType": "Patient",
-                "name": [{"given": ["Jean"], "family": "Dupont"}],
-                "birthDate": "1930-05-04",
-            }
-        },
+        metadata=meta,
         language="fr",
+        policy=SAFE_HARBOR_POLICY,
         lexicon=lexicon,
         keyring=keyring,
     )
-    assert result.outcome == "pseudonymized"
-    assert result.text is not None
-    assert "1930" not in result.text
-    assert "04/05/1930" not in result.text
-    assert "1900" in result.text
-    assert "1900-01-01" in result.text
-    assert "1900 kcal/j" in result.text
-    assert result.payload is not None
-    assert result.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
-    restored = rehydrate(
-        result.sealed_context or "",
-        text=result.text,
-        payload=result.payload,
+    assert sh_res.outcome == "pseudonymized"
+    assert sh_res.text is not None
+    assert "1930" not in sh_res.text
+    assert "1900-01-01" in sh_res.text
+    assert "1900 kcal/j" in sh_res.text
+    assert sh_res.payload is not None
+    assert sh_res.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
+    sh_restored = rehydrate(
+        sh_res.sealed_context or "",
+        text=sh_res.text,
+        payload=sh_res.payload,
         keyring=keyring,
     )
-    assert restored.text is not None
-    assert "1900 kcal/j" in restored.text
-    assert "1930 kcal/j" not in restored.text
-    assert restored.payload is not None
-    assert restored.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
+    assert sh_restored.text is not None
+    assert "1900 kcal/j" in sh_restored.text
+    assert "1930 kcal/j" not in sh_restored.text
 
 
 def test_patient_coreference_links_full_name_and_honorific(lexicon, keyring) -> None:
@@ -727,6 +764,48 @@ def test_cli_no_seal_streaming_413_and_no_http_adapter(
     oversized = sized_client.post("/v1/pseudonymize", content=chunked_body())
     assert oversized.status_code == 413
     assert oversized.json()["error"]["kind"] == "payload_too_large"
+
+
+def test_eu_age_brackets_purpose_manifest_and_eu_health_ids(lexicon, keyring) -> None:
+    from fhir4sure.detectors.structured import age_bracket_token
+
+    assert age_bracket_token(1) == "[AGE_0_1]"
+    assert age_bracket_token(4) == "[AGE_2_5]"
+    assert age_bracket_token(10) == "[AGE_6_11]"
+    assert age_bracket_token(15) == "[AGE_12_17]"
+    assert age_bracket_token(24) == "[AGE_18_29]"
+    assert age_bracket_token(95) == "[AGE_90_PLUS]"
+
+    en_res = pseudonymize(
+        text="94-year-old female admitted with DOB: 1932-05-04.",
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert en_res.outcome == "pseudonymized"
+    assert en_res.text == "[AGE_90_PLUS] female admitted with DOB: [AGE_90_PLUS]."
+    assert en_res.manifest["purpose"] == "clinical_summarization"
+    assert en_res.manifest["policy_id"] == "fhir4sure.eu_gdpr_minimization"
+
+    eu_ids = pseudonymize(
+        text="INAMI 1-12345-78-001, RPPS 10001234565, FINESS 750100018.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert eu_ids.outcome == "pseudonymized"
+    assert eu_ids.text == "INAMI [NATIONAL_ID_1], RPPS [NATIONAL_ID_2], FINESS [NATIONAL_ID_3]."
+    restored = rehydrate(eu_ids.sealed_context or "", text=eu_ids.text, keyring=keyring)
+    assert restored.text == "INAMI 1-12345-78-001, RPPS 10001234565, FINESS 750100018."
+
+    app = create_app(lexicon=lexicon, keyring=keyring)
+    client = TestClient(app, raise_server_exceptions=False)
+    invalid_ruo = client.post(
+        "/v1/pseudonymize",
+        json={"text": "TA 12/8.", "purpose": "research_ruo", "mask_location": False},
+    )
+    assert invalid_ruo.status_code == 422
+    assert invalid_ruo.json()["error"]["kind"] == "invalid_request"
 
 
 def test_unanchored_honorific_eponym_lookahead_and_slashed_fr_phone(lexicon, keyring) -> None:

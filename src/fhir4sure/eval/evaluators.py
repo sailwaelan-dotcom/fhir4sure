@@ -133,6 +133,7 @@ class GateReport:
             "expectation_failures": self.expectation_failures,
             "policy_id": self.policy.policy_id,
             "policy_version": self.policy.policy_version,
+            "purpose": self.policy.purpose.value,
             "lexicon_version": self.lexicon.version,
             "lexicon_sha256": self.lexicon.sha256,
             "timestamp_utc": self.timestamp_utc,
@@ -166,12 +167,16 @@ def _capture_kind_only_logs() -> Iterator[list[str]]:
 def _case_policy(base: PrivacyPolicy, case: dict[str, Any]) -> PrivacyPolicy:
     override = case.get("policy") or {}
     updates: dict[str, Any] = {}
+    if "profile" in override:
+        updates["profile"] = override["profile"]
+    if "purpose" in override:
+        updates["purpose"] = override["purpose"]
     if "ambiguity_mode" in override:
         updates["ambiguity_mode"] = override["ambiguity_mode"]
     for key in ("mask_practitioner", "mask_organization", "mask_location"):
         if key in override:
             updates[key] = bool(override[key])
-    return base.model_copy(update=updates) if updates else base
+    return PrivacyPolicy(**{**base.model_dump(), **updates}) if updates else base
 
 
 def _searchable_text(result: PseudonymizeResult) -> str:
@@ -279,7 +284,10 @@ def _roundtrip_ok(
                 return True
         if result.payload is not None:
             restored_payload, _, _, _ = rehydrate_fhir_payload(
-                result.payload, context.mapping, context.date_shifts
+                result.payload,
+                context.mapping,
+                context.date_shifts,
+                structured_restorations=context.structured_restorations,
             )
             text = "\n".join(collect_text_values(restored_payload))
             return all(value in text for value in values)

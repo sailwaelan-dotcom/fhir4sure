@@ -161,6 +161,7 @@ def _manifest(
         "timestamp_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "policy_id": policy.policy_id,
         "policy_version": policy.policy_version,
+        "purpose": policy.purpose.value,
         "lexicon_version": lexicon.version,
         "lexicon_sha256": lexicon.sha256,
         "engine_version": _ENGINE_VERSION,

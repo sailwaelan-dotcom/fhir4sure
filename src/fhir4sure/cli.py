@@ -32,6 +32,18 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="override the default ambiguity mode for all cases",
     )
+    gate.add_argument(
+        "--profile",
+        choices=["eu_gdpr_minimization", "strict_safe_harbor"],
+        default=None,
+        help="override the privacy policy profile",
+    )
+    gate.add_argument(
+        "--purpose",
+        choices=["clinical_summarization", "clinical_coding", "research_ruo"],
+        default=None,
+        help="declared processing purpose (GDPR Art. 5.1.b/c)",
+    )
 
     pseudo = subparsers.add_parser(
         "pseudonymize", help="pseudonymize a FHIR payload or raw clinical text"
@@ -44,6 +56,16 @@ def _build_parser() -> argparse.ArgumentParser:
     pseudo.add_argument(
         "--ambiguity-mode",
         choices=["BLOCK_CONFLICT", "MASK_AMBIGUOUS"],
+        default=None,
+    )
+    pseudo.add_argument(
+        "--profile",
+        choices=["eu_gdpr_minimization", "strict_safe_harbor"],
+        default=None,
+    )
+    pseudo.add_argument(
+        "--purpose",
+        choices=["clinical_summarization", "clinical_coding", "research_ruo"],
         default=None,
     )
     pseudo.add_argument("--json", action="store_true", help="emit a JSON result")
@@ -82,12 +104,15 @@ def _load_input(path: str) -> tuple[dict[str, Any] | None, str | None, dict[str,
 
 def _cmd_gate(args: argparse.Namespace) -> int:
     from fhir4sure.eval.gate import run_gate
+    from fhir4sure.policy import DEFAULT_POLICY
 
-    policy = None
+    policy = DEFAULT_POLICY
+    if args.profile is not None:
+        policy = policy.with_profile(args.profile)
+    if args.purpose is not None:
+        policy = policy.with_purpose(args.purpose)
     if args.ambiguity_mode is not None:
-        from fhir4sure.policy import DEFAULT_POLICY
-
-        policy = DEFAULT_POLICY.with_ambiguity_mode(args.ambiguity_mode)
+        policy = policy.with_ambiguity_mode(args.ambiguity_mode)
     report = run_gate(args.dataset, policy=policy)
     if args.json:
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2, sort_keys=True))
@@ -115,6 +140,10 @@ def _cmd_pseudonymize(args: argparse.Namespace) -> int:
         payload, text = None, args.text
 
     policy = DEFAULT_POLICY
+    if args.profile is not None:
+        policy = policy.with_profile(args.profile)
+    if args.purpose is not None:
+        policy = policy.with_purpose(args.purpose)
     if args.ambiguity_mode is not None:
         policy = policy.with_ambiguity_mode(args.ambiguity_mode)
 

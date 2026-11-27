@@ -3,6 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-11-27
 - **Deciders**: Souhail Chafai
+- **Amended by**: [ADR-0008](0008-eu-gdpr-minimization-and-pseudonymization-domain.md) (`eu_gdpr_minimization` default profile & `birthDate` handling)
 - **Related ADRs**: [ADR-0002](0002-fhir-r4b-compliance-and-hidden-vectors.md), [ADR-0003](0003-ephemeral-stateless-pseudonymization-and-aead.md), [ADR-0007](0007-deterministic-eval-gate-and-risk-governance.md)
 - **Governance Hazard IDs**: `H-05`, `H-07`, `H-08`
 

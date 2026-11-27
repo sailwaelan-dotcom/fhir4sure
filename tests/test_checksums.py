@@ -4,10 +4,13 @@ import pytest
 
 from fhir4sure.detectors.structured import (
     detect_structured_spans,
+    validate_finess,
     validate_iban,
+    validate_inami,
     validate_nhs,
     validate_nir,
     validate_niss,
+    validate_rpps,
     validate_ssn,
 )
 
@@ -72,3 +75,24 @@ def test_invalid_niss_is_not_masked() -> None:
     text = "NISS 85.03.12-000.99."
     candidates = detect_structured_spans(text)
     assert not any(candidate.source == "checksum_niss" for candidate in candidates)
+
+
+def test_eu_provider_and_facility_checksums_inami_rpps_finess() -> None:
+    assert validate_inami("1-12345-78-001")
+    assert not validate_inami("1-12345-79-001")
+    assert validate_rpps("10001234565")
+    assert not validate_rpps("10001234560")
+    assert validate_finess("750100018")
+    assert not validate_finess("750100010")
+
+    text = (
+        "Prescripteur INAMI 1-12345-78-001, RPPS 10001234565, "
+        "établissement FINESS 750100018, tél 02/764.11.11."
+    )
+    candidates = detect_structured_spans(text)
+    sources = {c.source: c for c in candidates}
+    assert "checksum_inami" in sources
+    assert "checksum_rpps" in sources
+    assert "checksum_finess" in sources
+    assert sources["checksum_finess"].value == "750100018"
+    assert sources["phone"].value == "02/764.11.11"

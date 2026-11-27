@@ -34,7 +34,13 @@ from fhir4sure.detectors.ner import NerDetector, load_ner_from_env
 from fhir4sure.errors import BlockCode, ErrorKind, Fhir4SureError
 from fhir4sure.lexicon.loader import EponymLexicon
 from fhir4sure.logging_utils import get_logger, log_event
-from fhir4sure.policy import DEFAULT_POLICY, AmbiguityMode, PrivacyPolicy
+from fhir4sure.policy import (
+    DEFAULT_POLICY,
+    AmbiguityMode,
+    PolicyProfile,
+    PrivacyPolicy,
+    ProcessingPurpose,
+)
 from fhir4sure.proxy import (
     LlmAdapter,
     forward,
@@ -54,6 +60,8 @@ class PseudonymizeRequest(BaseModel):
     text: str | None = None
     metadata: dict[str, Any] | None = None
     language: Literal["fr", "en", "auto"] = "fr"
+    profile: PolicyProfile | None = None
+    purpose: ProcessingPurpose | None = None
     ambiguity_mode: AmbiguityMode | None = None
     mask_practitioner: bool | None = None
     mask_organization: bool | None = None
@@ -64,10 +72,20 @@ class PseudonymizeRequest(BaseModel):
     def _exactly_one_input(self) -> PseudonymizeRequest:
         if (self.payload is None) == (self.text is None):
             raise ValueError("exactly one of payload or text is required")
+        if self.purpose is ProcessingPurpose.RESEARCH_RUO and (
+            self.mask_practitioner is False
+            or self.mask_organization is False
+            or self.mask_location is False
+        ):
+            raise ValueError("research_ruo purpose requires masking all quasi-identifiers")
         return self
 
     def policy(self, base: PrivacyPolicy) -> PrivacyPolicy:
         updates: dict[str, Any] = {}
+        if self.profile is not None:
+            updates["profile"] = self.profile
+        if self.purpose is not None:
+            updates["purpose"] = self.purpose
         if self.ambiguity_mode is not None:
             updates["ambiguity_mode"] = self.ambiguity_mode
         if self.mask_practitioner is not None:
@@ -76,7 +94,7 @@ class PseudonymizeRequest(BaseModel):
             updates["mask_organization"] = self.mask_organization
         if self.mask_location is not None:
             updates["mask_location"] = self.mask_location
-        return base.model_copy(update=updates) if updates else base
+        return PrivacyPolicy(**{**base.model_dump(), **updates}) if updates else base
 
 
 class ForwardRequest(PseudonymizeRequest):

@@ -160,20 +160,37 @@ def test_undecodable_text_attachment_fails_closed(lexicon) -> None:
     assert excinfo.value.code.value == "BLOCK_UNSUPPORTED_BINARY"
 
 
-def test_old_birth_date_is_capped(lexicon) -> None:
-    result = _process(_bundle(_patient(birthDate="1932-05-04")), lexicon)
-    assert result.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
+def test_eu_gdpr_omits_birth_date_and_restores_losslessly(lexicon) -> None:
+    for bdate in ("1932-05-04", "1985-03-12"):
+        result = _process(_bundle(_patient(birthDate=bdate)), lexicon)
+        assert "birthDate" not in result.payload["entry"][0]["resource"]
+        restored, _, _, _ = rehydrate_fhir_payload(
+            result.payload,
+            result.session.mapping_dict(),
+            result.session.date_shifts,
+            structured_restorations=result.session.structured_restorations,
+        )
+        assert restored["entry"][0]["resource"]["birthDate"] == bdate
 
 
-def test_recent_birth_date_is_shifted(lexicon) -> None:
-    result = _process(_bundle(_patient(birthDate="1985-03-12")), lexicon)
-    assert result.payload["entry"][0]["resource"]["birthDate"] == "1985-04-11"
+def test_safe_harbor_profile_caps_old_birth_date_and_shifts_recent(lexicon) -> None:
+    from fhir4sure.policy import SAFE_HARBOR_POLICY
 
+    session_old = PseudonymizationSession("test-sh-old", SAFE_HARBOR_POLICY, delta_days=30)
+    res_old = FhirProcessor(lexicon, SAFE_HARBOR_POLICY, "fr").process_fhir(
+        _bundle(_patient(birthDate="1932-05-04")), None, session_old
+    )
+    assert res_old.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
 
-def test_fhir_date_fields_can_be_rehydrated(lexicon) -> None:
-    result = _process(_bundle(_patient(birthDate="1985-03-12")), lexicon)
+    session_recent = PseudonymizationSession("test-sh-recent", SAFE_HARBOR_POLICY, delta_days=30)
+    res_recent = FhirProcessor(lexicon, SAFE_HARBOR_POLICY, "fr").process_fhir(
+        _bundle(_patient(birthDate="1985-03-12")), None, session_recent
+    )
+    assert res_recent.payload["entry"][0]["resource"]["birthDate"] == "1985-04-11"
     restored, _, _, _ = rehydrate_fhir_payload(
-        result.payload, result.session.mapping_dict(), result.session.date_shifts
+        res_recent.payload,
+        res_recent.session.mapping_dict(),
+        res_recent.session.date_shifts,
     )
     assert restored["entry"][0]["resource"]["birthDate"] == "1985-03-12"
 
@@ -204,7 +221,14 @@ def test_raw_mode_builds_valid_r4b_bundle(lexicon) -> None:
     result = processor.process_raw("Jean Cushing, syndrome de Cushing, TA 12/8.", metadata, session)
     validate_fhir_payload(result.payload)
     assert result.payload["resourceType"] == "Bundle"
-    assert result.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
+    assert "birthDate" not in result.payload["entry"][0]["resource"]
+    restored, _, _, _ = rehydrate_fhir_payload(
+        result.payload,
+        session.mapping_dict(),
+        session.date_shifts,
+        structured_restorations=session.structured_restorations,
+    )
+    assert restored["entry"][0]["resource"]["birthDate"] == "1932-05-04"
     attachment = result.payload["entry"][1]["resource"]["content"][0]["attachment"]
     decoded = base64.b64decode(attachment["data"]).decode()
     assert "Jean Cushing" not in decoded

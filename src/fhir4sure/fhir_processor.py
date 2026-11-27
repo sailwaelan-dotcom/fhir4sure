@@ -317,6 +317,29 @@ class FhirScrubber:
         current_type = value.get("resourceType", resource_type)
         result: dict[str, Any] = {}
         for key, item in value.items():
+            if (
+                current_type == "Patient"
+                and key == "birthDate"
+                and isinstance(item, str)
+                and self.policy.omit_fhir_birth_date
+            ):
+                decision = SpanDecision(
+                    start=0,
+                    end=len(item),
+                    role=Role.PII,
+                    kind=Kind.DATE.value,
+                    value=item,
+                    source="gdpr_birthdate_omission",
+                    confidence=1.0,
+                    replacement="",
+                    out_start=0,
+                    out_end=0,
+                )
+                self.session.add_field_audit(f"{path}.birthDate", item, "", [decision])
+                self.session.structured_restorations.setdefault(f"{path}.__omitted__", {})[
+                    "birthDate"
+                ] = item
+                continue
             result[key] = self._walk(item, f"{path}.{key}", key, str(current_type))
         return result
 
@@ -651,6 +674,7 @@ class FhirScrubber:
             detect_protected_spans(joined),
             language=self.language,
             max_exposed_age=self.policy.max_exposed_age,
+            age_strategy=self.policy.age_strategy,
         ):
             if any(hit.start < d.end and hit.end > d.start for d in result.decisions):
                 continue
@@ -771,7 +795,7 @@ class FhirProcessor:
         if isinstance(raw_patient, dict):
             candidate = copy.deepcopy(raw_patient)
             candidate.setdefault("resourceType", "Patient")
-            patient = scrubber.scrub_resource(candidate)
+            patient = scrubber._walk(candidate, "Bundle.entry[0].resource", "resource", "Patient")
         bundle = build_raw_bundle(text_result.output, patient, self.language)
         validate_fhir_payload(bundle)
         return FhirProcessResult(payload=bundle, session=session, text=text_result.output)
@@ -884,7 +908,16 @@ def rehydrate_fhir_payload(
                     except (binascii.Error, UnicodeDecodeError, ValueError):
                         pass
             current_path = path if path else str(value.get("resourceType", path))
-            return {key: walk(item, f"{current_path}.{key}") for key, item in value.items()}
+            rebuilt = {key: walk(item, f"{current_path}.{key}") for key, item in value.items()}
+            omitted = restorations.get(f"{current_path}.__omitted__")
+            if isinstance(omitted, dict):
+                for omitted_key, omitted_value in omitted.items():
+                    rebuilt[omitted_key] = copy.deepcopy(omitted_value)
+                    if omitted_key == "birthDate":
+                        dates_restored += 1
+                    else:
+                        rehydrated += 1
+            return rebuilt
         return value
 
     root_path = str(payload.get("resourceType", "")) if isinstance(payload, dict) else ""

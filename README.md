@@ -28,7 +28,7 @@ When healthcare systems forward clinical notes or HL7 FHIR payloads to external 
 | :--- | :--- | :--- | :--- |
 | **Clear collision** (Patient *Jean Cushing*) | `M. Cushing présente un syndrome de Cushing. TA 12/8.` | `M. [PATIENT_1] présente un syndrome de Cushing. TA 12/8.` | Surname masked, clinical eponym & BP ratio preserved |
 | **Ambiguous collision** (Patient *Jean Cushing*) | `Cushing stable à 3 mois.` | HTTP `422 BLOCK_CONFLICT` (or `[REDACTED_AMBIGUOUS] stable à 3 mois.` under `MASK_AMBIGUOUS`) | Never reuses `[PATIENT_1]` → prevents reverse inference |
-| **Safe Harbor 89+ & clinical integrity** | `Patient né en 1930, né le 04/05/1930. Apport 1900 kcal/j.` | `Patient né en 1900, né le 1900-01-01. Apport 1900 kcal/j.` | Irreversible 89+ cap; roundtrip never corrupts `1900 kcal/j` |
+| **EU GDPR minimization & clinical integrity** | `Patient né le 04/05/1930, âgé de 96 ans. Apport 1900 kcal/j.` | `Patient [AGE_90_PLUS], [AGE_90_PLUS]. Apport 1900 kcal/j.` (`Patient.birthDate` omitted & restored losslessly) | Explicit `[AGE_*]` brackets + lossless FHIR `birthDate`; never corrupts `1900 kcal/j` |
 
 ---
 
@@ -37,9 +37,9 @@ When healthcare systems forward clinical notes or HL7 FHIR payloads to external 
 ```mermaid
 flowchart TD
     IN["Internal Input (HL7 FHIR R4B or Raw Text + Metadata)"] --> VAL["fhir.resources R4B Validation / Encapsulation + Binary Fail-Closed"]
-    VAL --> DET["Local 4-Layer Cascade: Anchors + Checksums (NISS/NIR/NHS/SSN) + FR/EN Eponym Lexicon + Optional Local NER"]
+    VAL --> DET["Local 4-Layer Cascade: Anchors + EU-First Checksums (NISS/INAMI/NIR/RPPS/FINESS) + FR/EN Eponym Lexicon + Optional Local NER"]
     DET --> ARB["3-State Span Conflict Arbiter (PII / CLINICAL_EPONYM / AMBIGUOUS)"]
-    ARB -->|"Clear PII"| PSEUDO["Typed Tokens + Coherent Date-Shift + strict_safe_harbor"]
+    ARB -->|"Clear PII"| PSEUDO["Typed Tokens + Coherent Date-Shift + eu_gdpr_minimization"]
     ARB -->|"Clear Eponym"| KEEP["Span-Selective Preservation (e.g. syndrome de Cushing)"]
     ARB -->|"Ambiguous Collision"| POL["Fail-Closed HTTP 422 BLOCK_CONFLICT (or opt-in [REDACTED_AMBIGUOUS])"]
     PSEUDO --> OUT["Validated HL7 FHIR R4B Output + Zero-PII Manifest + AEAD sealed_context / Forward"]
@@ -56,7 +56,7 @@ flowchart TD
   - Bilingual synthetic dataset: 30 adversarial FR/BE + EN cases.
   - 177 automated tests, including zero-PII-in-logs, crypto adversarial, FHIR hidden-vector, and gate degradation tests.
 - **Documentation**:
-  - Complete ADR suite: [`docs/adr/README.md`](docs/adr/README.md) (`ADR-0001` through `ADR-0007`)
+  - Complete ADR suite: [`docs/adr/README.md`](docs/adr/README.md) (`ADR-0001` through `ADR-0008`)
   - Technical specification: [`docs/SPEC.md`](docs/SPEC.md)
   - Risk & Governance Matrix (ISO 14971-inspired): [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md)
 
@@ -67,7 +67,8 @@ flowchart TD
 | **3-state span arbiter & anti-reverse-inference** | `PII` / `CLINICAL_EPONYM` / `AMBIGUOUS` arbitration (`src/fhir4sure/resolver.py`, `src/fhir4sure/detectors/eponyms.py`) | [ADR-0005](docs/adr/0005-span-selective-collision-resolution-and-provenance-audit.md) |
 | **Stateless AES-256-GCM AEAD & date-shifting** | Zero DB/Redis, short TTL, `kid` rotation/revocation, keyed HMAC-SHA256 delta, language-consistent DMY/MDY (`src/fhir4sure/crypto.py`) | [ADR-0003](docs/adr/0003-ephemeral-stateless-pseudonymization-and-aead.md) |
 | **HL7 FHIR R4B hidden-vector scrubbing** | `fhir.resources` R4B ingress/egress validation, XHTML `text.div`, `Reference.display`, `fullUrl`, `RelatedPerson`/`Patient.contact`, Base64 text decode/scrub/re-encode, fail-closed binary & external `Attachment.url`, lossless `HumanName`/`Address` roundtrip (`src/fhir4sure/fhir_processor.py`) | [ADR-0002](docs/adr/0002-fhir-r4b-compliance-and-hidden-vectors.md) |
-| **Multi-jurisdiction checksums & Clinical Integrity Guard** | BE NISS mod-97 (pre/post-2000), FR NIR mod-97 (incl. Corsica `2A`/`2B`), UK NHS mod-11, US SSN, IBAN mod-97, BE/FR/US phones; shields ratios, dosages, vitals, negations (`src/fhir4sure/detectors/structured.py`) | [ADR-0004](docs/adr/0004-deterministic-first-cascade-and-pluggable-local-ner.md) · [ADR-0006](docs/adr/0006-safe-harbor-clinical-integrity-and-kind-only-ops.md) |
+| **EU GDPR minimization & age brackets** | Default `eu_gdpr_minimization` profile + `purpose` manifest tracking (`ADR-0008`), lossless `Patient.birthDate` omission/restoration, `[AGE_*]` brackets, plus `strict_safe_harbor` compatibility (`src/fhir4sure/policy.py`, `src/fhir4sure/fhir_processor.py`) | [ADR-0008](docs/adr/0008-eu-gdpr-minimization-and-pseudonymization-domain.md) |
+| **Multi-jurisdiction checksums & Clinical Integrity Guard** | EU-first BE `NISS`/`INAMI`, FR `NIR`/`RPPS`/`FINESS`, SEPA `IBAN`, plus secondary UK `NHS` / US `SSN`, BE/FR/US phones; shields ratios, dosages, vitals, negations (`src/fhir4sure/detectors/structured.py`) | [ADR-0004](docs/adr/0004-deterministic-first-cascade-and-pluggable-local-ner.md) · [ADR-0006](docs/adr/0006-safe-harbor-clinical-integrity-and-kind-only-ops.md) · [ADR-0008](docs/adr/0008-eu-gdpr-minimization-and-pseudonymization-domain.md) |
 | **Zero-PII kind-only ops & defensive HTTP surface** | Allowlisted JSON logger verified by Zero-PII-in-Logs tests, fail-closed `KeyRing` + `/readyz` 503 outside dev, streaming chunked `413` body limit, sync threadpool handlers, non-root multi-stage container (`src/fhir4sure/logging_utils.py`, `src/fhir4sure/api.py`, `Dockerfile`) | [ADR-0006](docs/adr/0006-safe-harbor-clinical-integrity-and-kind-only-ops.md) |
 | **Policy-as-Code CI Release Gate & ISO 14971 governance** | 6 blocking metrics, span-aware leak audit, nominal `PASS` (exit `0`) & degraded `BLOCK_DEPLOY` (exit `2`) gated in CI, explicit residual-risk register (`src/fhir4sure/eval/`, `docs/GOVERNANCE.md`, `.github/workflows/ci.yml`) | [ADR-0007](docs/adr/0007-deterministic-eval-gate-and-risk-governance.md) |
 

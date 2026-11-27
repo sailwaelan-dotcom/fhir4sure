@@ -309,7 +309,9 @@ def render_text(
         if shifted is None or shifted == hit.value:
             continue
         edits.append((hit.start, hit.end, shifted, None))
-        if hit.style not in {"birth_year_cap", "birth_date_cap"}:
+        if hit.style not in {"birth_year_cap", "birth_date_cap"} and not hit.style.startswith(
+            "age_bracket:"
+        ):
             date_shifts.append((shifted, hit.value))
 
     edits.sort(key=lambda item: (item[0], -(item[1] - item[0])))

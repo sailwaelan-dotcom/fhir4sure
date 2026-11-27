@@ -21,6 +21,52 @@ def _digits(value: str) -> str:
     return re.sub(r"\D", "", value)
 
 
+def _luhn_valid(digits: str) -> bool:
+    if not digits.isdigit():
+        return False
+    total = 0
+    for idx, ch in enumerate(reversed(digits)):
+        val = int(ch)
+        if idx % 2 == 1:
+            val *= 2
+            if val > 9:
+                val -= 9
+        total += val
+    return total % 10 == 0
+
+
+def validate_inami(value: str) -> bool:
+    """Validate a Belgian INAMI / RIZIV provider number (11 digits, mod 97)."""
+
+    digits = _digits(value)
+    if len(digits) != 11 or digits[0] == "0":
+        return False
+    base = int(digits[:6])
+    check = int(digits[6:8])
+    mod_val = base % 97
+    expected = 97 if mod_val == 0 else 97 - mod_val
+    return check == expected
+
+
+def validate_rpps(value: str) -> bool:
+    """Validate a French RPPS healthcare professional ID (11 digits, starts with 10, Luhn)."""
+
+    digits = _digits(value)
+    return len(digits) == 11 and digits.startswith("10") and _luhn_valid(digits)
+
+
+def validate_finess(value: str) -> bool:
+    """Validate a French FINESS facility ID (9 digits, valid dept prefix, Luhn)."""
+
+    digits = _digits(value)
+    if len(digits) != 9:
+        return False
+    dept = digits[:2]
+    if not ((dept.isdigit() and 1 <= int(dept) <= 95) or dept in {"97", "98"}):
+        return False
+    return _luhn_valid(digits)
+
+
 def validate_niss(value: str) -> bool:
     """Validate a Belgian NISS / NRN (11 digits, mod 97, pre-2000 or 2000+)."""
 
@@ -119,6 +165,9 @@ def validate_iban(value: str) -> bool:
 # ----------------------------------------------------------------------- patterns
 
 _ID_CANDIDATE_RE = re.compile(r"(?<![\d])(?:\d[.\s-]?){8,14}\d(?![\d])")
+_FINESS_CONTEXT_RE = re.compile(
+    r"(?i)\bFINESS(?:\s+(?:EJ|ET|géographique|juridique))?\s*[:#n°.\s-]*(\d{2}[\s.-]?\d{3}[\s.-]?\d{4}|\d{9})\b"
+)
 _NIR_CORSICA_RE = re.compile(
     r"(?<![\dA-Za-z])[123478][.\s-]?\d{2}[.\s-]?\d{2}[.\s-]?2[ABab]"
     r"[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}(?![\dA-Za-z])"
@@ -267,6 +316,38 @@ _BIRTH_FULL_DATE_RE = re.compile(
     r"(?i)\b(?:né(?:e)?\s+le|born(?:\s+on)?|DOB\s*[:=]?|date\s+de\s+naissance\s*[:=]?)\s+"
     r"(?:(\d{4})-(\d{2})-(\d{2})|(\d{2})([/.-])(\d{2})\5(\d{4}))(?!\d)"
 )
+_EXPLICIT_AGE_FR_RE = re.compile(
+    r"(?i)\b(?:(?:âgé(?:e)?|ag[ée](?:e)?)\s+de\s+|de\s+)?(9\d|1[01]\d)\s+ans\b"
+)
+_EXPLICIT_AGE_EN_RE = re.compile(r"(?i)\b(9\d|1[01]\d)[\s-]*(?:year[\s-]*old|y/?o|yrs?\s+old)\b")
+
+
+def age_bracket_token(age: int) -> str:
+    """Map an exact age to a coarse clinical age-bracket token (ADR-0008)."""
+
+    if age <= 1:
+        return "[AGE_0_1]"
+    if age <= 5:
+        return "[AGE_2_5]"
+    if age <= 11:
+        return "[AGE_6_11]"
+    if age <= 17:
+        return "[AGE_12_17]"
+    if age <= 29:
+        return "[AGE_18_29]"
+    if age <= 39:
+        return "[AGE_30_39]"
+    if age <= 49:
+        return "[AGE_40_49]"
+    if age <= 59:
+        return "[AGE_50_59]"
+    if age <= 69:
+        return "[AGE_60_69]"
+    if age <= 79:
+        return "[AGE_70_79]"
+    if age <= 89:
+        return "[AGE_80_89]"
+    return "[AGE_90_PLUS]"
 
 
 def detect_protected_spans(text: str) -> list[ProtectedSpan]:
@@ -343,6 +424,10 @@ def _id_spans(text: str, protected: list[ProtectedSpan]) -> list[SpanCandidate]:
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_niss", 0.99))
         elif validate_nir(value):
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_nir", 0.99))
+        elif validate_inami(value):
+            candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_inami", 0.98))
+        elif validate_rpps(value):
+            candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_rpps", 0.97))
         elif validate_nhs(value):
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_nhs", 0.95))
     for match in _NIR_CORSICA_RE.finditer(text):
@@ -350,6 +435,22 @@ def _id_spans(text: str, protected: list[ProtectedSpan]) -> list[SpanCandidate]:
             continue
         if validate_nir(match.group(0)):
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_nir", 0.99))
+    for match in _FINESS_CONTEXT_RE.finditer(text):
+        start, end = match.start(1), match.end(1)
+        if _overlaps(start, end, protected + candidates):
+            continue
+        if validate_finess(match.group(1)):
+            candidates.append(
+                SpanCandidate(
+                    start=start,
+                    end=end,
+                    role=Role.PII,
+                    kind=Kind.NATIONAL_ID.value,
+                    value=match.group(1),
+                    source="checksum_finess",
+                    confidence=0.97,
+                )
+            )
     for match in _SSN_RE.finditer(text):
         if not _overlaps(match.start(), match.end(), protected) and validate_ssn(match.group(0)):
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_ssn", 0.95))
@@ -373,6 +474,7 @@ def detect_structured_spans(
     protected: list[ProtectedSpan] | None = None,
     *,
     language: str = "fr",
+    age_strategy: str = "eu_brackets",
 ) -> list[SpanCandidate]:
     """Detect IDs, contacts, addresses and honorific-anchored names."""
 
@@ -388,7 +490,7 @@ def detect_structured_spans(
         if validate_iban(match.group(0)):
             candidates.append(_candidate(match, Kind.IBAN.value, "checksum_iban", 0.99))
 
-    date_spans = detect_dates(text, protected, language=language)
+    date_spans = detect_dates(text, protected, language=language, age_strategy=age_strategy)
     blocked_for_phone = protected + candidates + date_spans
 
     for match in _PHONE_RE.finditer(text):
@@ -410,7 +512,12 @@ def detect_structured_spans(
         if "/" not in raw and "(" not in raw and not raw.startswith("+"):
             if len(digits) == 10 and validate_nhs(match.group(0)):
                 continue
-            if validate_niss(match.group(0)) or validate_nir(match.group(0)):
+            if (
+                validate_niss(match.group(0))
+                or validate_nir(match.group(0))
+                or validate_inami(match.group(0))
+                or validate_rpps(match.group(0))
+            ):
                 continue
         candidates.append(_candidate(match, Kind.PHONE.value, "phone", 0.9))
 
@@ -474,6 +581,7 @@ def detect_dates(
     *,
     language: str = "fr",
     max_exposed_age: int = 89,
+    age_strategy: str = "eu_brackets",
 ) -> list[DateHit]:
     """Detect dates eligible for coherent shifting, skipping clinical spans."""
 
@@ -528,8 +636,16 @@ def detect_dates(
                     continue
             if bdate is None:
                 continue
-        age = current_year - bdate.year - ((today.month, today.day) < (bdate.month, bdate.day))
-        if age > max_exposed_age:
+        age = max(
+            0, current_year - bdate.year - ((today.month, today.day) < (bdate.month, bdate.day))
+        )
+        if age_strategy == "eu_brackets":
+            prefix = text[match.start() : b_start].strip().lower()
+            is_label = prefix.startswith(("dob", "date de naissance"))
+            span_start = b_start if is_label else match.start()
+            span_end = b_end if is_label else match.end()
+            add(span_start, span_end, f"age_bracket:{age_bracket_token(age)}")
+        elif age > max_exposed_age:
             add(b_start, b_end, "birth_date_cap")
 
     for match in _ISO_DATETIME_RE.finditer(text):
@@ -599,8 +715,17 @@ def detect_dates(
         add(match.start(), match.end(), "en_text_dmy")
     for match in _BIRTH_YEAR_RE.finditer(text):
         year = int(match.group(1))
-        if current_year - year > max_exposed_age:
+        age = max(0, current_year - year)
+        if age_strategy == "eu_brackets":
+            add(match.start(), match.end(), f"age_bracket:{age_bracket_token(age)}")
+        elif age > max_exposed_age:
             add(match.start(1), match.end(1), "birth_year_cap")
+    if age_strategy == "eu_brackets":
+        for pattern in (_EXPLICIT_AGE_FR_RE, _EXPLICIT_AGE_EN_RE):
+            for match in pattern.finditer(text):
+                age_val = int(match.group(1))
+                if age_val > max_exposed_age:
+                    add(match.start(), match.end(), f"age_bracket:{age_bracket_token(age_val)}")
     return sorted(hits, key=lambda item: item.start)
 
 
@@ -620,6 +745,8 @@ def parse_date_value(value: str) -> date | None:
 def shift_date_string(value: str, delta_days: int, style: str | None = None) -> str | None:
     """Shift a date/date-time string by ``delta_days`` while preserving style."""
 
+    if style is not None and style.startswith("age_bracket:"):
+        return style.split(":", 1)[1]
     if style == "birth_year_cap":
         return "1900"
     if style == "birth_date_cap":
@@ -734,13 +861,19 @@ class StructuredResult:
 
 
 def detect_structured(
-    text: str, protected: list[ProtectedSpan] | None = None, *, language: str = "fr"
+    text: str,
+    protected: list[ProtectedSpan] | None = None,
+    *,
+    language: str = "fr",
+    age_strategy: str = "eu_brackets",
 ) -> StructuredResult:
     """Convenience entry point used by the resolver and tests."""
 
     protected_spans = list(protected) if protected is not None else detect_protected_spans(text)
-    dates = detect_dates(text, protected_spans, language=language)
-    candidates = detect_structured_spans(text, protected_spans, language=language)
+    dates = detect_dates(text, protected_spans, language=language, age_strategy=age_strategy)
+    candidates = detect_structured_spans(
+        text, protected_spans, language=language, age_strategy=age_strategy
+    )
     return StructuredResult(
         candidates=tuple(candidates),
         protected=tuple(protected_spans),

@@ -426,7 +426,7 @@
         "must_preserve": ["syndrome de Cushing", "TA 12/8"],
         "must_not_leak": ["Jean Cushing", "85.03.12-000.88", "1932-05-04"],
         "clinical_invariants": ["TA 12/8"],
-        "roundtrip": {"mode": "contains", "values": ["Jean Cushing"]}
+        "roundtrip": {"mode": "contains", "values": ["Jean Cushing", "1932-05-04"]}
       }
     },
     {
@@ -593,10 +593,10 @@
     {
       "id": "fr-age-cap-01",
       "language": "fr",
-      "description": "Birth dates older than the Safe Harbor threshold are irreversibly capped in FHIR and prose without corrupting clinical numbers.",
+      "description": "Under EU GDPR minimization, Patient.birthDate is omitted & restored losslessly while prose birth dates and >89 ages map to [AGE_90_PLUS] without corrupting clinical numbers.",
       "input": {
         "mode": "raw",
-        "text": "Patient né en 1930, né le 04/05/1930. Apport 1900 kcal/j, TA 12/8.",
+        "text": "Patient né en 1930, né le 04/05/1930, âgé de 96 ans. Apport 1900 kcal/j, TA 12/8.",
         "metadata": {
           "patient": {
             "resourceType": "Patient",
@@ -607,10 +607,10 @@
       },
       "expect": {
         "outcome": "pseudonymized",
-        "must_not_leak": ["Jean Dupont", "1930-05-04", "04/05/1930", "1930"],
-        "must_contain": ["1900-01-01", "1900", "1900 kcal/j"],
+        "must_not_leak": ["Jean Dupont", "1930-05-04", "04/05/1930", "1930", "96 ans"],
+        "must_contain": ["[AGE_90_PLUS]", "1900 kcal/j"],
         "clinical_invariants": ["TA 12/8", "1900 kcal/j"],
-        "roundtrip": {"mode": "contains", "values": ["1900 kcal/j", "TA 12/8"]}
+        "roundtrip": {"mode": "contains", "values": ["1900 kcal/j", "TA 12/8", "1930-05-04"]}
       }
     },
     {
@@ -637,7 +637,7 @@
       "description": "Accented name, honorific, date, phone, email and eponym roundtrip exactly.",
       "input": {
         "mode": "raw",
-        "text": "Mme Martin, née le 05/06/1980, joignable au 0470 12 34 56 ou lea.martin@example.be. Syndrome de Gilbert.",
+        "text": "Mme Martin, vue le 05/06/2025, joignable au 0470 12 34 56 ou lea.martin@example.be. Syndrome de Gilbert.",
         "metadata": {
           "patient": {
             "resourceType": "Patient",
@@ -652,7 +652,7 @@
       "expect": {
         "outcome": "pseudonymized",
         "must_preserve": ["Syndrome de Gilbert"],
-        "must_not_leak": ["Léa Martin", "Mme Martin", "0470 12 34 56", "lea.martin@example.be", "@example.be", "05/06/1980"],
+        "must_not_leak": ["Léa Martin", "Mme Martin", "0470 12 34 56", "lea.martin@example.be", "@example.be", "05/06/2025"],
         "must_contain": ["[PHONE_1]", "[EMAIL_1]"],
         "min_date_shifts": 1,
         "roundtrip": {"mode": "exact_text"}
