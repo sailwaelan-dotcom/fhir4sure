@@ -1,85 +1,52 @@
 # FHIR 4sure
 
-**Deterministic HL7 FHIR R4 Safety Evaluation Harness & Policy-as-Code Deployment Gate for Clinical Scribes (FR / EN)**
+**HL7 FHIR R4B Pseudonymization & Eponym-Safe Privacy Proxy with Policy-as-Code CI/CD Release Gate (FR / EN)**
 
 > **Research Use Only (RUO) — Non-MDR.**
-> This repository uses 100% synthetic bilingual (French / English) consultation transcripts and fictional patient identifiers (`Dupont-Fictif`, synthetic NISS `89.04.12-000.99`, dummy phone numbers). It is **not** a medical device, does **not** process real Protected Health Information (PHI), and must **not** be used for clinical decision-making.
+> FHIR 4sure performs **ephemeral pseudonymization under GDPR Art. 4(5)** (not irreversible anonymization) on **100% synthetic** bilingual French/Belgian and English clinical data (`Jean Cushing`, `Jean Gilbert`, `Claire Berger`, synthetic NISS `89.04.12-000.99`, dummy phone numbers). It is **not** a Medical Device under EU MDR, does **not** process real Protected Health Information (PHI), and must **not** be used for clinical decision-making.
 
 ---
 
 ## Why FHIR 4sure?
 
-Ambient clinical scribes and medical LLM extractors fail in ways that generic NLP benchmarks (ROUGE, BLEU, LLM-as-a-judge) miss or mask:
-1. **Structural FHIR R4 drift** — invalid `resourceType`, wrong `verificationStatus` / `clinicalStatus` value sets, or missing dosage fields that break downstream EHR ingestion.
-2. **Critical clinical omissions** — dropping a high-criticality allergy (`penicillin` anaphylaxis) or a red-flag symptom (`chest pain` with radiation / dyspnea, `neck stiffness` + fever).
-3. **Dosage & unit corruption** — turning `500 mg` into `50 mg` or `5000 mg`, or mis-parsing frequency (`BID` vs `TID`).
-4. **Hallucinations & negation flips** — charting a ruled-out condition (`"no chest pain"`, `"pas de fièvre"`) as `verificationStatus="confirmed"` instead of `"refuted"`, or inventing an unmentioned prescription.
-5. **PII leakage** — leaking patient names, national IDs, or phone numbers into structured clinical payloads.
+When healthcare systems forward clinical notes or HL7 FHIR payloads to external language models, standard anonymizers fail in three dangerous ways:
+1. **Eponym over-redaction**: Generic NERs strip critical clinical terms like *Bristol* (stool scale), *Fitzpatrick* (phototype), *Takotsubo* / *Takutsubo*, *Cushing*, *Glasgow*, *Gilbert*, or *Parkinson* because they look like surnames or cities.
+2. **Surname / city collisions & reverse-inference leaks**: If a patient is actually named *Jean Cushing* and has *Cushing's syndrome* (or lives in *Bristol* with *Bristol scale 6*), naive masking either leaks the patient's name or emits `"syndrome de [PATIENT_1]"` — allowing an external LLM to infer the patient's surname immediately.
+3. **Hidden FHIR vectors & clinical corruption**: PII leaks through `Resource.text.div` (XHTML), `Reference.display`, or Base64 `DocumentReference` attachments, while over-eager date detectors corrupt clinical ratios (`TA 12/8`, `Apgar 9/10`, `GCS 14/15`).
 
-**FHIR 4sure** treats clinical scribe evaluation like a deterministic **Policy-as-Code CI/CD release gate** (`PASS` vs `BLOCK_DEPLOY`), inspired by safety-critical medical AI engineering.
+**FHIR 4sure** solves this with a stateless, production-ready **HL7 FHIR R4B proxy** (Python SDK + FastAPI) paired with a **6-metric Policy-as-Code CI/CD Release Gate**.
 
 ---
 
 ## Architecture
 
-```text
-synthetic_cases.json (16 bilingual FR/EN cases, 7 failure classes)
-        │
-        ▼
-  fhir4sure.fhir_models      ──► Strict Pydantic v2 HL7 FHIR R4 schema validation
-        │
-        ▼
-  fhir4sure.evaluators       ──► Deterministic safety checks:
-        │                        1. Schema validity (INVALID_FHIR_SCHEMA)
-        │                        2. Critical allergy & red-flag omissions
-        │                        3. Dosage mismatch, hallucinations & negation flips
-        │                        4. Kind-only PII leakage detection
-        ▼
-  fhir4sure.gate             ──► Policy-as-Code release gate (PASS / BLOCK_DEPLOY)
-        │
-        ▼
-  fhir4sure.cli              ──► CLI runner (--dataset, --json) for CI/CD pipelines
+```mermaid
+flowchart TD
+    IN["Internal Input (HL7 FHIR R4B or Raw Text + Metadata)"] --> VAL["fhir.resources R4B Validation / Encapsulation + Binary Fail-Closed"]
+    VAL --> DET["Local 4-Layer Cascade: Anchors + Checksums (NISS/NIR/NHS/SSN) + FR/EN Eponym Lexicon + Optional Local NER"]
+    DET --> ARB["3-State Span Conflict Arbiter (PII / CLINICAL_EPONYM / AMBIGUOUS)"]
+    ARB -->|"Clear PII"| PSEUDO["Typed Tokens + Coherent Date-Shift + strict_safe_harbor"]
+    ARB -->|"Clear Eponym"| KEEP["Span-Selective Preservation (e.g. syndrome de Cushing)"]
+    ARB -->|"Ambiguous Collision"| POL["Fail-Closed HTTP 422 BLOCK_CONFLICT (or opt-in [REDACTED_AMBIGUOUS])"]
+    PSEUDO --> OUT["Validated HL7 FHIR R4B Output + Zero-PII Manifest + AEAD sealed_context / Forward"]
+    KEEP --> OUT
 ```
 
 ---
 
-## Repository Status (TDD Scaffold)
+## Repository Status
 
-This repository is structured as a **Test-Driven Development (TDD)** scaffold:
-- **Ready & passing**:
-  - `src/fhir4sure/fhir_models.py` — strict Pydantic v2 HL7 FHIR R4 models (`AllergyIntolerance`, `Condition`, `MedicationRequest`, `FhirBundle`) + dataset loader.
-  - `datasets/synthetic_cases.json` — 16 balanced FR/EN synthetic cases across 7 failure/pass categories.
-  - `tests/test_fhir_schema.py` & `tests/test_dataset_integrity.py` — schema and dataset invariant tests (**passing**).
-- **To implement (`TODO (Souhail)`)**:
-  - `src/fhir4sure/evaluators.py` — 4 deterministic evaluator functions + `evaluate_case`.
-  - `src/fhir4sure/gate.py` — `evaluate_deployment_gate` Policy-as-Code aggregation.
-  - Driven by `tests/test_evaluators.py` and `tests/test_gate.py`.
-
----
-
-## Quickstart
-
-```bash
-# 1. Install in editable mode with dev dependencies
-pip install -e ".[dev]"
-
-# 2. Run schema & dataset integrity tests (already passing)
-pytest tests/test_fhir_schema.py tests/test_dataset_integrity.py -v
-
-# 3. Run the TDD evaluator & gate tests as you implement them
-pytest tests/test_evaluators.py tests/test_gate.py -v
-
-# 4. Run linters & format checks
-ruff check src tests
-ruff format --check src tests
-
-# 5. Execute the CLI deployment gate once evaluators & gate are implemented
-fhir4sure --dataset datasets/synthetic_cases.json --json
-```
+- **Architecture & Governance Locked — Implementation Ready**:
+  - Complete ADR suite: [`docs/adr/README.md`](docs/adr/README.md) (`ADR-0001` through `ADR-0007`)
+  - Risk & Governance Matrix (ISO 14971-inspired): [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md)
+  - Implementation & Correction Prompt: [`docs/IMPLEMENTATION_PROMPT.md`](docs/IMPLEMENTATION_PROMPT.md)
+- **Next milestone**: Implement the runtime proxy (`fhir_processor`, 4-layer detectors, conflict arbiter, AEAD crypto, FastAPI microservice, kind-only ops) and the 6-metric deterministic eval gate + adversarial synthetic dataset.
 
 ---
 
 ## Documentation
 
-- [Technical Specification & Failure Taxonomy](docs/SPEC.md)
+- [Architecture Decision Records (`docs/adr/README.md`)](docs/adr/README.md)
+- [Risk & Governance Matrix (`docs/GOVERNANCE.md`)](docs/GOVERNANCE.md)
+- [Implementation & Correction Prompt (`docs/IMPLEMENTATION_PROMPT.md`)](docs/IMPLEMENTATION_PROMPT.md)
 - [MIT License](LICENSE)
