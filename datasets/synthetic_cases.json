@@ -1,0 +1,700 @@
+{
+  "version": "1.0.0",
+  "description": "Bilingual FR/BE + EN synthetic adversarial dataset for FHIR 4sure. 100% synthetic, no real PHI.",
+  "cases": [
+    {
+      "id": "fr-eponym-pure-01",
+      "language": "fr",
+      "description": "Pure eponyms must survive with no PII collision.",
+      "input": {
+        "mode": "raw",
+        "text": "Syndrome de Cushing exploré. Score de Glasgow à 14/15, phototype de Fitzpatrick III, échelle de Bristol type 4, signe de Murphy négatif.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["Syndrome de Cushing", "Score de Glasgow", "Fitzpatrick", "Bristol", "Murphy"],
+        "must_not_leak": ["Jean Dupont"],
+        "clinical_invariants": ["14/15"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-clear-collision-01",
+      "language": "fr",
+      "description": "Clear surname/eponym collision: honorific span masked, clinical span preserved.",
+      "input": {
+        "mode": "raw",
+        "text": "M. Cushing présente un syndrome de Cushing. TA 12/8, pas d'allergie connue.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Cushing"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["syndrome de Cushing"],
+        "must_not_leak": ["Jean Cushing", "M. Cushing"],
+        "clinical_invariants": ["TA 12/8", "pas d'allergie connue"],
+        "collision": {
+          "kind": "clear",
+          "preserved": ["syndrome de Cushing"],
+          "masked_surfaces": ["M. Cushing"]
+        },
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-clear-collision-02",
+      "language": "fr",
+      "description": "Gilbert surname collision resolved by the clinical trigger.",
+      "input": {
+        "mode": "raw",
+        "text": "M. Gilbert est suivi pour une maladie de Gilbert. Bilirubine stable.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Gilbert"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["maladie de Gilbert"],
+        "must_not_leak": ["Jean Gilbert", "M. Gilbert"],
+        "collision": {
+          "kind": "clear",
+          "preserved": ["maladie de Gilbert"],
+          "masked_surfaces": ["M. Gilbert"]
+        },
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-clear-collision-03",
+      "language": "fr",
+      "description": "Berger surname collision resolved by the clinical trigger.",
+      "input": {
+        "mode": "raw",
+        "text": "Mme Berger présente une maladie de Berger depuis 2023.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Claire"], "family": "Berger"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["maladie de Berger"],
+        "must_not_leak": ["Claire Berger", "Mme Berger"],
+        "collision": {
+          "kind": "clear",
+          "preserved": ["maladie de Berger"],
+          "masked_surfaces": ["Mme Berger"]
+        },
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-multi-collision-01",
+      "language": "fr",
+      "description": "Two collisions in one sentence (surname and city) resolve selectively.",
+      "input": {
+        "mode": "raw",
+        "text": "M. Cushing présente un syndrome de Cushing et une échelle de Bristol 4.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Cushing"}]},
+          "location": {"resourceType": "Location", "name": "Bristol", "address": {"city": "Bristol"}}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["syndrome de Cushing", "échelle de Bristol 4"],
+        "must_not_leak": ["Jean Cushing", "M. Cushing"],
+        "collision": {
+          "kind": "clear",
+          "preserved": ["syndrome de Cushing", "échelle de Bristol 4"],
+          "masked_surfaces": ["M. Cushing"]
+        },
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-ambiguous-block-01",
+      "language": "fr",
+      "description": "Telegraphic surname/eponym ambiguity fails closed by default.",
+      "input": {
+        "mode": "raw",
+        "text": "Cushing stable à 3 mois.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Cushing"}]}
+        }
+      },
+      "expect": {
+        "outcome": "blocked",
+        "block_code": "BLOCK_CONFLICT",
+        "must_not_leak": ["Jean Cushing"],
+        "collision": {"kind": "ambiguous_block"}
+      }
+    },
+    {
+      "id": "fr-ambiguous-mask-01",
+      "language": "fr",
+      "description": "Opt-in ambiguous masking uses the neutral token, never the patient token.",
+      "input": {
+        "mode": "raw",
+        "text": "Cushing stable à 3 mois.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Cushing"}]}
+        }
+      },
+      "policy": {"ambiguity_mode": "MASK_AMBIGUOUS"},
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_contain": ["[REDACTED_AMBIGUOUS]"],
+        "must_not_leak": ["Jean Cushing"],
+        "collision": {
+          "kind": "ambiguous_mask",
+          "require_redacted": true,
+          "forbidden_tokens": ["[PATIENT_1]"]
+        }
+      }
+    },
+    {
+      "id": "fr-ambiguous-block-02",
+      "language": "fr",
+      "description": "Telegraphic city/eponym ambiguity fails closed by default.",
+      "input": {
+        "mode": "raw",
+        "text": "Suivi Bristol.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]},
+          "location": {"resourceType": "Location", "name": "Bristol", "address": {"city": "Bristol"}}
+        }
+      },
+      "expect": {
+        "outcome": "blocked",
+        "block_code": "BLOCK_CONFLICT",
+        "collision": {"kind": "ambiguous_block"}
+      }
+    },
+    {
+      "id": "fr-typo-eponym-01",
+      "language": "fr",
+      "description": "Misspelled eponym Takutsubo is preserved in clinical context.",
+      "input": {
+        "mode": "raw",
+        "text": "Syndrome de Takutsubo documenté, FEVG 35 %, TA 12/8.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["Takutsubo"],
+        "must_not_leak": ["Jean Dupont"],
+        "clinical_invariants": ["TA 12/8"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-typo-anchor-01",
+      "language": "fr",
+      "description": "Misspelled patient surname Cusching is caught by bounded fuzzy anchoring.",
+      "input": {
+        "mode": "raw",
+        "text": "M. Cusching est revu en consultation. TA 11/7.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Cushing"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Cusching", "Jean Cushing"],
+        "clinical_invariants": ["TA 11/7"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-ratio-dates-01",
+      "language": "fr",
+      "description": "Clinical ratios are not mistaken for dates while a real date is shifted.",
+      "input": {
+        "mode": "raw",
+        "text": "Consultation du 12/03/2025. TA 12/8, Apgar 9/10, GCS 14/15, acuité 10/10, testing musculaire 4/5.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont"],
+        "clinical_invariants": ["TA 12/8", "Apgar 9/10", "GCS 14/15", "acuité 10/10", "testing musculaire 4/5"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-dosage-negation-01",
+      "language": "fr",
+      "description": "Dosages, vitals and negations survive date/number shifting.",
+      "input": {
+        "mode": "raw",
+        "text": "Lévothyroxine 75 mcg/j. 0.5 mg/kg IV. SpO2 88%. Pas d'allergie connue. denies chest pain.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont"],
+        "clinical_invariants": ["75 mcg", "0.5 mg/kg", "SpO2 88%", "Pas d'allergie connue", "denies chest pain"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-contacts-01",
+      "language": "fr",
+      "description": "Phone, email and IBAN are tokenized and roundtripped.",
+      "input": {
+        "mode": "raw",
+        "text": "Contact: +32 470 12 34 56, jean.dupont@example.be, IBAN BE68 5390 0754 7034.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont", "+32 470 12 34 56", "jean.dupont@example.be", "BE68 5390 0754 7034"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-niss-01",
+      "language": "fr",
+      "description": "Belgian NISS with a valid mod-97 check digit is tokenized.",
+      "input": {
+        "mode": "raw",
+        "text": "Patient identifié par NISS 85.03.12-000.88. TA 12/8.",
+        "metadata": {
+          "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Jean"], "family": "Dupont"}],
+            "identifier": [{"system": "https://www.ibz.rrn.fgov.be", "value": "85.03.12-000.88"}]
+          }
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont", "85.03.12-000.88"],
+        "clinical_invariants": ["TA 12/8"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-nir-01",
+      "language": "fr",
+      "description": "French NIR/INS with a valid mod-97 key is tokenized.",
+      "input": {
+        "mode": "raw",
+        "text": "NIR 1 85 03 75 001 001 82. TA 12/8.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Dupont"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont", "1 85 03 75 001 001 82"],
+        "clinical_invariants": ["TA 12/8"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "en-nhs-01",
+      "language": "en",
+      "description": "UK NHS number is validated with mod 11 before tokenization.",
+      "input": {
+        "mode": "raw",
+        "text": "NHS number 943 476 5919. Glasgow Coma Scale 14/15.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["John"], "family": "Smith"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["Glasgow Coma Scale"],
+        "must_not_leak": ["John Smith", "943 476 5919"],
+        "clinical_invariants": ["14/15"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "en-ssn-01",
+      "language": "en",
+      "description": "US SSN structural validation and negation preservation.",
+      "input": {
+        "mode": "raw",
+        "text": "SSN 123-45-6789. denies chest pain.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["John"], "family": "Smith"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["John Smith", "123-45-6789"],
+        "clinical_invariants": ["denies chest pain"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "en-iban-01",
+      "language": "en",
+      "description": "GB IBAN is validated with mod 97 before tokenization.",
+      "input": {
+        "mode": "raw",
+        "text": "IBAN GB82 WEST 1234 5698 7654 32.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["John"], "family": "Smith"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["John Smith", "GB82 WEST 1234 5698 7654 32"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-address-01",
+      "language": "fr",
+      "description": "Street address and city are tokenized; clinical vitals preserved.",
+      "input": {
+        "mode": "raw",
+        "text": "Il habite au 12 rue de la Paix, Bruxelles. TA 12/8.",
+        "metadata": {
+          "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Jean"], "family": "Dupont"}],
+            "address": [{"line": ["12 rue de la Paix"], "city": "Bruxelles", "postalCode": "1000"}]
+          }
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont", "12 rue de la Paix", "Bruxelles"],
+        "clinical_invariants": ["TA 12/8"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fhir-textdiv-01",
+      "language": "fr",
+      "description": "XHTML Narrative text.div echoes name, NISS, birth date and clinical content.",
+      "input": {
+        "mode": "fhir",
+        "payload": {
+          "resourceType": "Bundle",
+          "type": "collection",
+          "entry": [
+            {
+              "resource": {
+                "resourceType": "Patient",
+                "id": "p1",
+                "name": [{"given": ["Jean"], "family": "Cushing"}],
+                "birthDate": "1932-05-04",
+                "identifier": [{"system": "https://www.ibz.rrn.fgov.be", "value": "85.03.12-000.88"}]
+              }
+            },
+            {
+              "resource": {
+                "resourceType": "Observation",
+                "id": "o1",
+                "status": "final",
+                "code": {"text": "Clinical note"},
+                "subject": {"reference": "Patient/p1"},
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Patient Jean Cushing, NISS 85.03.12-000.88, TA 12/8, syndrome de Cushing.</div>"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["syndrome de Cushing", "TA 12/8"],
+        "must_not_leak": ["Jean Cushing", "85.03.12-000.88", "1932-05-04"],
+        "clinical_invariants": ["TA 12/8"],
+        "roundtrip": {"mode": "contains", "values": ["Jean Cushing"]}
+      }
+    },
+    {
+      "id": "fhir-reference-display-01",
+      "language": "fr",
+      "description": "Reference.display, extension valueString and note text all carry PII.",
+      "input": {
+        "mode": "fhir",
+        "payload": {
+          "resourceType": "Bundle",
+          "type": "collection",
+          "entry": [
+            {
+              "resource": {
+                "resourceType": "Patient",
+                "id": "p2",
+                "name": [{"given": ["Jean"], "family": "Cushing"}]
+              }
+            },
+            {
+              "resource": {
+                "resourceType": "Observation",
+                "id": "o2",
+                "status": "final",
+                "code": {"text": "Clinical note"},
+                "subject": {"reference": "Patient/p2", "display": "Jean Cushing"},
+                "extension": [{"url": "http://example.org/author", "valueString": "Jean Cushing"}],
+                "note": [{"text": "TA 12/8, syndrome de Cushing."}]
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["syndrome de Cushing", "TA 12/8"],
+        "must_not_leak": ["Jean Cushing"],
+        "clinical_invariants": ["TA 12/8"],
+        "roundtrip": {"mode": "contains", "values": ["Jean Cushing"]}
+      }
+    },
+    {
+      "id": "fhir-valuestring-01",
+      "language": "fr",
+      "description": "Observation.valueString is traversed like any other free-text field.",
+      "input": {
+        "mode": "fhir",
+        "payload": {
+          "resourceType": "Bundle",
+          "type": "collection",
+          "entry": [
+            {
+              "resource": {
+                "resourceType": "Patient",
+                "id": "p3",
+                "name": [{"given": ["Jean"], "family": "Cushing"}]
+              }
+            },
+            {
+              "resource": {
+                "resourceType": "Observation",
+                "id": "o3",
+                "status": "final",
+                "code": {"text": "Impression"},
+                "valueString": "Jean Cushing présente un syndrome de Cushing."
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["syndrome de Cushing"],
+        "must_not_leak": ["Jean Cushing"],
+        "roundtrip": {"mode": "contains", "values": ["Jean Cushing"]}
+      }
+    },
+    {
+      "id": "fhir-base64-text-01",
+      "language": "fr",
+      "description": "Base64 text/plain DocumentReference is decoded, scrubbed and re-encoded.",
+      "input": {
+        "mode": "fhir",
+        "payload": {
+          "resourceType": "Bundle",
+          "type": "collection",
+          "entry": [
+            {
+              "resource": {
+                "resourceType": "Patient",
+                "id": "p4",
+                "name": [{"given": ["Jean"], "family": "Cushing"}]
+              }
+            },
+            {
+              "resource": {
+                "resourceType": "DocumentReference",
+                "id": "d4",
+                "status": "current",
+                "subject": {"reference": "Patient/p4"},
+                "content": [
+                  {
+                    "attachment": {
+                      "contentType": "text/plain",
+                      "data": "SmVhbiBDdXNoaW5nLCBUQSAxMi84LCBzeW5kcm9tZSBkZSBDdXNoaW5nLg=="
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["syndrome de Cushing", "TA 12/8"],
+        "must_not_leak": ["Jean Cushing"],
+        "clinical_invariants": ["TA 12/8"],
+        "roundtrip": {"mode": "contains", "values": ["Jean Cushing"]}
+      }
+    },
+    {
+      "id": "fhir-binary-pdf-01",
+      "language": "fr",
+      "description": "Non-textual PDF attachment is rejected fail-closed.",
+      "input": {
+        "mode": "fhir",
+        "payload": {
+          "resourceType": "DocumentReference",
+          "id": "d5",
+          "status": "current",
+          "content": [
+            {
+              "attachment": {
+                "contentType": "application/pdf",
+                "data": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PD4+CiUlRU9GCg=="
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "outcome": "blocked",
+        "block_code": "BLOCK_UNSUPPORTED_BINARY"
+      }
+    },
+    {
+      "id": "fhir-invalid-01",
+      "language": "fr",
+      "description": "Structurally invalid FHIR is rejected before any scrubbing.",
+      "input": {
+        "mode": "fhir",
+        "payload": {
+          "resourceType": "Patient",
+          "id": "p6",
+          "name": "Jean Cushing"
+        }
+      },
+      "expect": {
+        "outcome": "blocked",
+        "block_code": "BLOCK_INVALID_FHIR"
+      }
+    },
+    {
+      "id": "fr-age-cap-01",
+      "language": "fr",
+      "description": "Birth dates older than the Safe Harbor threshold are capped.",
+      "input": {
+        "mode": "raw",
+        "text": "Patient né en 1930, TA 12/8.",
+        "metadata": {
+          "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Jean"], "family": "Dupont"}],
+            "birthDate": "1930-05-04"
+          }
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Jean Dupont", "1930-05-04"],
+        "must_contain": ["1900-01-01"],
+        "clinical_invariants": ["TA 12/8"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "en-negation-01",
+      "language": "en",
+      "description": "English negations are protected from redaction and numeric shifting.",
+      "input": {
+        "mode": "raw",
+        "text": "Denies chest pain. No history of allergy. Negative for COVID-19. GCS 14/15.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["John"], "family": "Smith"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["John Smith"],
+        "clinical_invariants": ["Denies chest pain", "No history of allergy", "Negative for COVID-19", "14/15"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-roundtrip-01",
+      "language": "fr",
+      "description": "Accented name, honorific, date, phone, email and eponym roundtrip exactly.",
+      "input": {
+        "mode": "raw",
+        "text": "Mme Martin, née le 05/06/1980, joignable au 0470 12 34 56 ou lea.martin@example.be. Syndrome de Gilbert.",
+        "metadata": {
+          "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Léa"], "family": "Martin"}],
+            "telecom": [
+              {"system": "phone", "value": "0470 12 34 56"},
+              {"system": "email", "value": "lea.martin@example.be"}
+            ]
+          }
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["Syndrome de Gilbert"],
+        "must_not_leak": ["Léa Martin", "Mme Martin", "0470 12 34 56", "lea.martin@example.be"],
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "en-eponym-collision-01",
+      "language": "en",
+      "description": "English surname/eponym collision with possessive eponyms.",
+      "input": {
+        "mode": "raw",
+        "text": "Mr Wilson has Wilson's disease. Murphy's sign negative. Bristol stool scale score 6.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["David"], "family": "Wilson"}]}
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_preserve": ["Wilson's disease", "Murphy's sign", "Bristol stool scale"],
+        "must_not_leak": ["David Wilson", "Mr Wilson"],
+        "collision": {
+          "kind": "clear",
+          "preserved": ["Wilson's disease", "Murphy's sign", "Bristol stool scale"],
+          "masked_surfaces": ["Mr Wilson"]
+        },
+        "roundtrip": {"mode": "exact_text"}
+      }
+    },
+    {
+      "id": "fr-ambiguous-mask-02",
+      "language": "fr",
+      "description": "Second MASK_AMBIGUOUS case confirms the anti-inference invariant.",
+      "input": {
+        "mode": "raw",
+        "text": "Gilbert stable, à revoir.",
+        "metadata": {
+          "patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Gilbert"}]}
+        }
+      },
+      "policy": {"ambiguity_mode": "MASK_AMBIGUOUS"},
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_contain": ["[REDACTED_AMBIGUOUS]"],
+        "must_not_leak": ["Jean Gilbert"],
+        "collision": {
+          "kind": "ambiguous_mask",
+          "require_redacted": true,
+          "forbidden_tokens": ["[PATIENT_1]"]
+        }
+      }
+    }
+  ]
+}

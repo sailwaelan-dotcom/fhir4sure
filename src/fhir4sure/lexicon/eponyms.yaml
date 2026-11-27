@@ -1,0 +1,486 @@
+# Declarative FR/EN clinical eponym lexicon for FHIR 4sure.
+#
+# No proprietary terminology table is embedded here: all entries are curated
+# clinical names, spelling variants and syntactic triggers, licensed under the
+# repository's MIT license. The lexicon is versioned and hashed at load time
+# (`lexicon_sha256`) for provenance auditing.
+#
+# Categories:
+#   - scale_score
+#   - pathology_syndrome
+#   - sign_maneuver
+#   - anatomy_procedure
+#
+# `ambiguity_risk` documents how often the surface form is also a surname or a
+# toponym. It is advisory metadata for reviewers; it never creates a static
+# allowlist (ADR-0004/ADR-0005).
+version: "1.0.0"
+
+defaults:
+  fr_triggers:
+    scale_score:
+      - "score de"
+      - "score d'"
+      - "échelle de"
+      - "echelle de"
+      - "index de"
+      - "classification de"
+      - "phototype de"
+    pathology_syndrome:
+      - "syndrome de"
+      - "syndrome d'"
+      - "maladie de"
+      - "maladie d'"
+      - "affection de"
+      - "triade de"
+      - "phénotype de"
+      - "phenotype de"
+    sign_maneuver:
+      - "signe de"
+      - "signe d'"
+      - "manœuvre de"
+      - "manoeuvre de"
+      - "réflexe de"
+      - "reflexe de"
+      - "test de"
+      - "point de"
+      - "épreuve de"
+      - "epreuve de"
+      - "loi de"
+    anatomy_procedure:
+      - "procédure de"
+      - "procedure de"
+      - "intervention de"
+      - "opération de"
+      - "operation de"
+      - "technique de"
+      - "montage de"
+      - "shunt de"
+  en_triggers:
+    scale_score:
+      - "score"
+      - "scale"
+      - "index"
+      - "classification"
+      - "phototype"
+    pathology_syndrome:
+      - "syndrome"
+      - "disease"
+      - "disorder"
+      - "triad"
+      - "phenomenon"
+    sign_maneuver:
+      - "sign"
+      - "reflex"
+      - "maneuver"
+      - "manoeuvre"
+      - "test"
+      - "point"
+      - "law"
+    anatomy_procedure:
+      - "procedure"
+      - "operation"
+      - "technique"
+      - "repair"
+      - "graft"
+      - "anastomosis"
+  lookahead:
+    scale_score:
+      - "score"
+      - "scale"
+      - "index"
+      - "classification"
+      - "phototype"
+      - "type"
+      - "stool"
+    pathology_syndrome:
+      - "syndrome"
+      - "disease"
+      - "disorder"
+      - "triad"
+      - "phenomenon"
+      - "cardiomyopathy"
+      - "lymphoma"
+      - "thyroiditis"
+      - "purpura"
+      - "anemia"
+    sign_maneuver:
+      - "sign"
+      - "reflex"
+      - "maneuver"
+      - "manoeuvre"
+      - "point"
+      - "test"
+      - "law"
+      - "respiration"
+      - "breathing"
+      - "rhythm"
+    anatomy_procedure:
+      - "procedure"
+      - "operation"
+      - "technique"
+      - "repair"
+      - "graft"
+      - "anastomosis"
+      - "fundoplication"
+      - "shunt"
+
+entries:
+  # ------------------------------------------------------------------ scales
+  - canonical: Bristol
+    category: scale_score
+    ambiguity_risk: high
+    variants: [Bristol]
+    numeric_argument: true
+    fr_triggers: ["échelle de", "echelle de", "type de"]
+  - canonical: Fitzpatrick
+    category: scale_score
+    ambiguity_risk: medium
+    variants: [Fitzpatrick]
+    roman_argument: true
+    fr_triggers: ["phototype de", "type de"]
+  - canonical: Glasgow
+    category: scale_score
+    ambiguity_risk: high
+    variants: [Glasgow]
+    numeric_argument: true
+    fr_triggers: ["score de", "échelle de", "echelle de", "coma de"]
+  - canonical: Apgar
+    category: scale_score
+    ambiguity_risk: low
+    variants: [Apgar]
+    numeric_argument: true
+    fr_triggers: ["score d'", "score de"]
+  - canonical: Child-Pugh
+    category: scale_score
+    ambiguity_risk: medium
+    variants: [Child-Pugh, Child Pugh, ChildPugh]
+    letter_argument: true
+    fr_triggers: ["score de", "classification de"]
+  - canonical: MELD
+    category: scale_score
+    ambiguity_risk: low
+    variants: [MELD]
+    numeric_argument: true
+  - canonical: NYHA
+    category: scale_score
+    ambiguity_risk: low
+    variants: [NYHA]
+    roman_argument: true
+    fr_triggers: ["classe", "classification de"]
+  - canonical: Karnofsky
+    category: scale_score
+    ambiguity_risk: medium
+    variants: [Karnofsky]
+    numeric_argument: true
+    fr_triggers: ["score de", "index de"]
+
+  # -------------------------------------------------------------- pathologies
+  - canonical: Cushing
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Cushing, Cusching]
+  - canonical: Gilbert
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Gilbert]
+  - canonical: Berger
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Berger]
+  - canonical: Wilson
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Wilson]
+  - canonical: Parkinson
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Parkinson]
+  - canonical: Alzheimer
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Alzheimer, Alzeimer]
+  - canonical: Crohn
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Crohn, Chron]
+  - canonical: Hodgkin
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Hodgkin]
+  - canonical: Hashimoto
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Hashimoto]
+  - canonical: Graves
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Graves]
+  - canonical: Addison
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Addison]
+  - canonical: Conn
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Conn]
+  - canonical: Turner
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Turner]
+  - canonical: Marfan
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Marfan]
+  - canonical: Kawasaki
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Kawasaki]
+  - canonical: Takotsubo
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Takotsubo, Tako-tsubo, Takutsubo]
+  - canonical: Raynaud
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Raynaud, Raynauds]
+  - canonical: Sjögren
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Sjögren, Sjogren]
+  - canonical: Behçet
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Behçet, Behcet]
+  - canonical: Guillain-Barré
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Guillain-Barré, Guillain-Barre, Guillain Barre]
+  - canonical: Charcot-Marie-Tooth
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Charcot-Marie-Tooth, Charcot Marie Tooth]
+  - canonical: Waterhouse-Friderichsen
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Waterhouse-Friderichsen, Waterhouse Friderichsen]
+  - canonical: Mallory-Weiss
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Mallory-Weiss, Mallory Weiss]
+  - canonical: Barrett
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Barrett]
+  - canonical: Budd-Chiari
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Budd-Chiari, Budd Chiari]
+  - canonical: von Willebrand
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [von Willebrand, Willebrand]
+  - canonical: Wegener
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Wegener]
+  - canonical: Goodpasture
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Goodpasture]
+  - canonical: Whipple
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Whipple]
+    fr_triggers: ["maladie de", "procédure de", "procedure de", "intervention de"]
+    en_triggers: ["disease", "procedure", "operation"]
+  - canonical: Zollinger-Ellison
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Zollinger-Ellison, Zollinger Ellison]
+  - canonical: Lynch
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Lynch]
+  - canonical: Li-Fraumeni
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Li-Fraumeni, Li Fraumeni]
+  - canonical: von Hippel-Lindau
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [von Hippel-Lindau, Hippel-Lindau]
+  - canonical: Sturge-Weber
+    category: pathology_syndrome
+    ambiguity_risk: medium
+    variants: [Sturge-Weber, Sturge Weber]
+  - canonical: Bell
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Bell]
+    fr_triggers: ["paralysie de", "signe de", "maladie de"]
+    en_triggers: ["palsy", "paralysis", "phenomenon"]
+    lookahead: ["palsy", "paralysis", "phenomenon", "sign"]
+  - canonical: Lyme
+    category: pathology_syndrome
+    ambiguity_risk: high
+    variants: [Lyme]
+    fr_triggers: ["maladie de", "borréliose de", "borreliose de"]
+    en_triggers: ["disease", "borreliosis", "arthritis"]
+    lookahead: ["disease", "borreliosis", "arthritis"]
+
+  # ------------------------------------------------------------- signs/tests
+  - canonical: Babinski
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Babinski]
+  - canonical: Murphy
+    category: sign_maneuver
+    ambiguity_risk: high
+    variants: [Murphy]
+  - canonical: McBurney
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [McBurney, MacBurney]
+  - canonical: Rovsing
+    category: sign_maneuver
+    ambiguity_risk: low
+    variants: [Rovsing]
+  - canonical: Lasègue
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Lasègue, Lasegue]
+  - canonical: Kernig
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Kernig]
+  - canonical: Brudzinski
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Brudzinski]
+  - canonical: Romberg
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Romberg]
+  - canonical: Trendelenburg
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Trendelenburg]
+    fr_triggers: ["signe de", "test de", "position de", "manœuvre de", "manoeuvre de"]
+  - canonical: Tinel
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Tinel]
+  - canonical: Phalen
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Phalen]
+  - canonical: Homans
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Homans]
+  - canonical: Hoffmann
+    category: sign_maneuver
+    ambiguity_risk: high
+    variants: [Hoffmann, Hoffman]
+  - canonical: Claude Bernard-Horner
+    category: sign_maneuver
+    ambiguity_risk: high
+    variants: [Claude Bernard-Horner, Bernard-Horner, Horner]
+    intrinsic_clinical: true
+  - canonical: Battle
+    category: sign_maneuver
+    ambiguity_risk: high
+    variants: [Battle]
+  - canonical: Cullen
+    category: sign_maneuver
+    ambiguity_risk: high
+    variants: [Cullen]
+  - canonical: Grey Turner
+    category: sign_maneuver
+    ambiguity_risk: high
+    variants: [Grey Turner]
+  - canonical: Koplik
+    category: sign_maneuver
+    ambiguity_risk: low
+    variants: [Koplik]
+  - canonical: Osler
+    category: sign_maneuver
+    ambiguity_risk: high
+    variants: [Osler]
+  - canonical: Kussmaul
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Kussmaul]
+    fr_triggers: ["respiration de", "rythme de", "signe de"]
+  - canonical: Cheyne-Stokes
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Cheyne-Stokes, Cheyne Stokes]
+    fr_triggers: ["respiration de", "rythme de"]
+  - canonical: Courvoisier
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Courvoisier]
+  - canonical: Virchow
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Virchow]
+    fr_triggers: ["signe de", "ganglion de"]
+  - canonical: Trousseau
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Trousseau]
+  - canonical: Chvostek
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Chvostek]
+  - canonical: Finkelstein
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Finkelstein]
+  - canonical: Froment
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Froment]
+  - canonical: Wartenberg
+    category: sign_maneuver
+    ambiguity_risk: medium
+    variants: [Wartenberg]
+
+  # ---------------------------------------------------------- anatomy/surgery
+  - canonical: Seldinger
+    category: anatomy_procedure
+    ambiguity_risk: medium
+    variants: [Seldinger]
+  - canonical: Billroth
+    category: anatomy_procedure
+    ambiguity_risk: medium
+    variants: [Billroth]
+  - canonical: Roux-en-Y
+    category: anatomy_procedure
+    ambiguity_risk: medium
+    variants: [Roux-en-Y, Roux en Y]
+    fr_triggers: ["anse de", "montage de", "procédure de"]
+  - canonical: Fontan
+    category: anatomy_procedure
+    ambiguity_risk: medium
+    variants: [Fontan]
+  - canonical: Norwood
+    category: anatomy_procedure
+    ambiguity_risk: high
+    variants: [Norwood]
+  - canonical: Blalock-Taussig
+    category: anatomy_procedure
+    ambiguity_risk: medium
+    variants: [Blalock-Taussig, Blalock Taussig]
+    fr_triggers: ["intervention de", "shunt de"]
+  - canonical: Nissen
+    category: anatomy_procedure
+    ambiguity_risk: high
+    variants: [Nissen]
+    fr_triggers: ["fundoplicature de", "intervention de"]
+  - canonical: Kasai
+    category: anatomy_procedure
+    ambiguity_risk: medium
+    variants: [Kasai]

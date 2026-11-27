@@ -31,3 +31,28 @@ jobs:
 
       - name: Run pytest suite
         run: pytest -v
+
+      - name: Release gate (nominal must PASS with exit 0)
+        run: |
+          fhir4sure gate --dataset datasets/synthetic_cases.json --json > gate-report.json
+          cat gate-report.json
+
+      - name: Release gate (degraded must BLOCK_DEPLOY with exit 2)
+        run: |
+          set +e
+          fhir4sure gate --dataset datasets/degraded_gate_smoke.json --json > degraded-report.json
+          code=$?
+          set -e
+          cat degraded-report.json
+          echo "degraded gate exit code: $code"
+          test "$code" -eq 2
+
+      - name: Upload gate reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-reports
+          path: |
+            gate-report.json
+            degraded-report.json
+          if-no-files-found: ignore

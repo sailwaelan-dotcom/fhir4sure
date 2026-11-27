@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fhir4sure"
-version = "0.1.0"
-description = "Deterministic HL7 FHIR R4 safety evaluation harness & Policy-as-Code deployment gate for bilingual FR/EN clinical scribes (RUO)."
+version = "0.2.0"
+description = "HL7 FHIR R4B pseudonymization and eponym-safe privacy proxy with a Policy-as-Code CI release gate."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -13,13 +13,28 @@ authors = [
     { name = "Souhail El-Alaoui" },
 ]
 dependencies = [
-    "pydantic>=2.7.0",
+    "fhir.resources>=7.1,<9",
+    "pydantic>=2.7",
+    "cryptography>=42.0",
+    "pyyaml>=6.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "prometheus-client>=0.20",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0.0",
-    "ruff>=0.6.0",
+    "pytest>=8.0",
+    "httpx>=0.27",
+    "ruff>=0.6",
+]
+api = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "prometheus-client>=0.20",
+]
+ner = [
+    "spacy>=3.7",
 ]
 
 [project.scripts]
@@ -27,6 +42,9 @@ fhir4sure = "fhir4sure.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"fhir4sure.lexicon" = ["*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -41,3 +59,6 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = []
+
+[tool.ruff.lint.isort]
+known-first-party = ["fhir4sure"]

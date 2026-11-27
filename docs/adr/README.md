@@ -33,5 +33,6 @@ flowchart TD
 
 ## Related Governance & Implementation Documents
 
+- [Technical Specification (`SPEC.md`)](../SPEC.md)
 - [Risk & Governance Matrix (`GOVERNANCE.md`)](../GOVERNANCE.md)
 - [Correction & Implementation Prompt (`IMPLEMENTATION_PROMPT.md`)](../IMPLEMENTATION_PROMPT.md)

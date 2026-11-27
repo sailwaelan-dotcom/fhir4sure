@@ -3,7 +3,7 @@
 **HL7 FHIR R4B Pseudonymization & Eponym-Safe Privacy Proxy with Policy-as-Code CI/CD Release Gate (FR / EN)**
 
 > **Research Use Only (RUO) — Non-MDR.**
-> FHIR 4sure performs **ephemeral pseudonymization under GDPR Art. 4(5)** (not irreversible anonymization) on **100% synthetic** bilingual French/Belgian and English clinical data (`Jean Cushing`, `Jean Gilbert`, `Claire Berger`, synthetic NISS `89.04.12-000.99`, dummy phone numbers). It is **not** a Medical Device under EU MDR, does **not** process real Protected Health Information (PHI), and must **not** be used for clinical decision-making.
+> FHIR 4sure performs **ephemeral pseudonymization under GDPR Art. 4(5)** (not irreversible anonymization) on **100% synthetic** bilingual French/Belgian and English clinical data (`Jean Cushing`, `Jean Gilbert`, `Claire Berger`, synthetic NISS `85.03.12-000.88`, dummy phone numbers). It is **not** a Medical Device under EU MDR, does **not** process real Protected Health Information (PHI), and must **not** be used for clinical decision-making.
 
 ---
 
@@ -36,16 +36,78 @@ flowchart TD
 
 ## Repository Status
 
-- **Architecture & Governance Locked — Implementation Ready**:
+- **Implemented and gate-verified**:
+  - Runtime proxy: `policy`, 4-layer detectors, 3-state resolver, AEAD crypto, HL7 FHIR R4B processor, Python SDK, FastAPI API, kind-only ops.
+  - Deterministic evaluation: span-aware PII audit, six blocking metrics, `PASS` / `BLOCK_DEPLOY` release gate.
+  - Bilingual synthetic dataset: 30 adversarial FR/BE + EN cases.
+  - 140+ automated tests, including zero-PII-in-logs, crypto adversarial, FHIR hidden-vector, and gate degradation tests.
+- **Documentation**:
   - Complete ADR suite: [`docs/adr/README.md`](docs/adr/README.md) (`ADR-0001` through `ADR-0007`)
+  - Technical specification: [`docs/SPEC.md`](docs/SPEC.md)
   - Risk & Governance Matrix (ISO 14971-inspired): [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md)
-  - Implementation & Correction Prompt: [`docs/IMPLEMENTATION_PROMPT.md`](docs/IMPLEMENTATION_PROMPT.md)
-- **Next milestone**: Implement the runtime proxy (`fhir_processor`, 4-layer detectors, conflict arbiter, AEAD crypto, FastAPI microservice, kind-only ops) and the 6-metric deterministic eval gate + adversarial synthetic dataset.
+
+---
+
+## Quickstart
+
+```bash
+python -m pip install -e ".[dev]"
+
+# Deterministic release gate (PASS, exit 0)
+fhir4sure gate --dataset datasets/synthetic_cases.json --json
+
+# Pseudonymize raw text with patient metadata
+fhir4sure pseudonymize \
+  --text "M. Cushing présente un syndrome de Cushing. TA 12/8." \
+  --metadata metadata.json --json
+
+# Run the FastAPI microservice
+fhir4sure serve --host 0.0.0.0 --port 8000
+```
+
+`metadata.json`:
+
+```json
+{
+  "patient": {
+    "resourceType": "Patient",
+    "name": [{"given": ["Jean"], "family": "Cushing"}]
+  }
+}
+```
+
+Production AEAD keys:
+
+```bash
+export FHIR4SURE_AEAD_KEYS='{"2026-11":"<base64-32-byte-key>","2026-12":"<base64-32-byte-key>"}'
+export FHIR4SURE_AEAD_ACTIVE_KID="2026-12"
+export FHIR4SURE_AEAD_REVOKED_KIDS="2026-10"
+```
+
+Build the non-root container:
+
+```bash
+docker build -t fhir4sure:0.2.0 .
+docker run --rm -p 8000:8000 fhir4sure:0.2.0
+```
+
+---
+
+## Verification
+
+```bash
+ruff check src tests
+ruff format --check src tests
+pytest -v
+fhir4sure gate --dataset datasets/synthetic_cases.json --json   # PASS, exit 0
+fhir4sure gate --dataset datasets/degraded_gate_smoke.json --json # BLOCK_DEPLOY, exit 2
+```
 
 ---
 
 ## Documentation
 
+- [Technical Specification (`docs/SPEC.md`)](docs/SPEC.md)
 - [Architecture Decision Records (`docs/adr/README.md`)](docs/adr/README.md)
 - [Risk & Governance Matrix (`docs/GOVERNANCE.md`)](docs/GOVERNANCE.md)
 - [Implementation & Correction Prompt (`docs/IMPLEMENTATION_PROMPT.md`)](docs/IMPLEMENTATION_PROMPT.md)

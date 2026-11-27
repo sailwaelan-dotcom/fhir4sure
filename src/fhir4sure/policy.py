@@ -1,0 +1,102 @@
+"""Privacy policy profiles and release-gate thresholds.
+
+The policy is deliberately small and immutable: the non-relaxable core
+(direct identifiers, hidden FHIR vectors, kind-only logging, Safe Harbor age
+cap) is encoded in :class:`PrivacyPolicy` and cannot be disabled by callers.
+Only the quasi-identifier tier and the ambiguous-collision mode are exposed as
+versioned policy knobs, as required by ADR-0006.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class AmbiguityMode(StrEnum):
+    """Behaviour when a PII / eponym collision cannot be resolved."""
+
+    BLOCK_CONFLICT = "BLOCK_CONFLICT"
+    MASK_AMBIGUOUS = "MASK_AMBIGUOUS"
+
+
+class GatePolicy(BaseModel):
+    """Non-negotiable thresholds for the six release-gate metrics (ADR-0007)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    min_fhir_r4_validity_rate: float = Field(default=1.0, ge=0.0, le=1.0)
+    max_pii_leak_rate: float = Field(default=0.0, ge=0.0, le=1.0)
+    min_eponym_preservation_rate: float = Field(default=1.0, ge=0.0, le=1.0)
+    min_collision_resolution_accuracy: float = Field(default=1.0, ge=0.0, le=1.0)
+    min_clinical_integrity_rate: float = Field(default=1.0, ge=0.0, le=1.0)
+    min_roundtrip_rehydration_rate: float = Field(default=1.0, ge=0.0, le=1.0)
+
+    def as_thresholds(self) -> dict[str, dict[str, float | str]]:
+        """Return a JSON-friendly threshold description for gate reports."""
+
+        return {
+            "fhir_r4_validity_rate": {"min": self.min_fhir_r4_validity_rate, "direction": "min"},
+            "pii_leak_rate": {"max": self.max_pii_leak_rate, "direction": "max"},
+            "eponym_preservation_rate": {
+                "min": self.min_eponym_preservation_rate,
+                "direction": "min",
+            },
+            "collision_resolution_accuracy": {
+                "min": self.min_collision_resolution_accuracy,
+                "direction": "min",
+            },
+            "clinical_integrity_rate": {
+                "min": self.min_clinical_integrity_rate,
+                "direction": "min",
+            },
+            "roundtrip_rehydration_rate": {
+                "min": self.min_roundtrip_rehydration_rate,
+                "direction": "min",
+            },
+        }
+
+
+class PrivacyPolicy(BaseModel):
+    """Versioned privacy policy.
+
+    ``strict_safe_harbor`` is a ``Literal[True]`` on purpose: the core masking
+    guarantees are not policy-adjustable. The adjustable tier only controls
+    whether practitioner / organisation / location quasi-identifiers are
+    masked, and whether ambiguous collisions are blocked or neutralised.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    profile: Literal["strict_safe_harbor"] = "strict_safe_harbor"
+    strict_safe_harbor: Literal[True] = True
+    ambiguity_mode: AmbiguityMode = AmbiguityMode.BLOCK_CONFLICT
+    mask_practitioner: bool = True
+    mask_organization: bool = True
+    mask_location: bool = True
+    max_exposed_age: int = Field(default=89, ge=89, le=120)
+    date_shift_min_days: int = Field(default=30, ge=1, le=365)
+    date_shift_max_days: int = Field(default=180, ge=1, le=365)
+    sealed_context_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+    policy_version: str = "2026.11.1"
+    gate: GatePolicy = Field(default_factory=GatePolicy)
+
+    @model_validator(mode="after")
+    def _validate_shift_range(self) -> PrivacyPolicy:
+        if self.date_shift_min_days > self.date_shift_max_days:
+            raise ValueError("date_shift_min_days must be <= date_shift_max_days")
+        return self
+
+    def with_ambiguity_mode(self, mode: AmbiguityMode | str) -> PrivacyPolicy:
+        """Return a copy of this policy with a different ambiguity mode."""
+
+        return self.model_copy(update={"ambiguity_mode": AmbiguityMode(mode)})
+
+    @property
+    def policy_id(self) -> str:
+        return f"fhir4sure.{self.profile}"
+
+
+DEFAULT_POLICY = PrivacyPolicy()

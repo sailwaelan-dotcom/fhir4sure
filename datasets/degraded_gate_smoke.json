@@ -1,0 +1,26 @@
+{
+  "version": "1.0.0",
+  "description": "Intentionally degraded fixture: unanchored third-party name with NullNerDetector must fail the release gate.",
+  "cases": [
+    {
+      "id": "degraded-unanchored-name",
+      "language": "fr",
+      "description": "Threat boundary of the deterministic NullNerDetector: Kevin is absent from metadata.",
+      "input": {
+        "mode": "raw",
+        "text": "vu avec Kevin hier, TA 12/8.",
+        "metadata": {
+          "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Jean"], "family": "Dupont"}]
+          }
+        }
+      },
+      "expect": {
+        "outcome": "pseudonymized",
+        "must_not_leak": ["Kevin"],
+        "clinical_invariants": ["TA 12/8"]
+      }
+    }
+  ]
+}

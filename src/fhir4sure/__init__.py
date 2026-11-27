@@ -4,5 +4,5 @@ Architecture and governance decisions are locked in ``docs/adr/README.md``
 and ``docs/GOVERNANCE.md``.
 """
 
-__version__ = "0.2.0-dev"
+__version__ = "0.2.0"
 __all__ = ["__version__"]

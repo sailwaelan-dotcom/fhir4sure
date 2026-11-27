@@ -1,0 +1,501 @@
+"""Layer 2: multi-jurisdiction deterministic detectors and clinical guard.
+
+Everything here is local, deterministic and checksum-validated where a
+jurisdiction defines a check digit. The clinical integrity guard produces
+protected spans that shield ratios, scores, dosages, vitals and negations from
+date/numeric shifting (ADR-0006 / hazard ``H-05``).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from fhir4sure.detectors.base import DateHit, Kind, ProtectedSpan, Role, SpanCandidate
+
+# --------------------------------------------------------------------------- ids
+
+
+def _digits(value: str) -> str:
+    return re.sub(r"\D", "", value)
+
+
+def validate_niss(value: str) -> bool:
+    """Validate a Belgian NISS / NRN (11 digits, mod 97, pre-2000 or 2000+)."""
+
+    digits = _digits(value)
+    if len(digits) != 11:
+        return False
+    base_str = digits[:9]
+    check = int(digits[9:])
+    if not 1 <= check <= 97:
+        return False
+    pre_2000 = (97 - (int(base_str) % 97)) == check
+    post_2000 = (97 - (int("2" + base_str) % 97)) == check
+    return pre_2000 or post_2000
+
+
+def validate_nir(value: str) -> bool:
+    """Validate a French NIR / INS key (mod 97, including Corsica 2A/2B)."""
+
+    cleaned = re.sub(r"[\s.]", "", value).upper()
+    if len(cleaned) != 15:
+        return False
+    body = cleaned[:13]
+    key = cleaned[13:]
+    if not key.isdigit() or body[0] not in "123478":
+        return False
+    if body[5:7] in {"2A", "2B"}:
+        department = "19" if body[5:7] == "2A" else "18"
+        body = body[:5] + department + body[7:]
+    if not body.isdigit():
+        return False
+    expected = 97 - (int(body) % 97)
+    return int(key) == expected
+
+
+def validate_nhs(value: str) -> bool:
+    """Validate a UK NHS number (mod 11 check digit)."""
+
+    digits = _digits(value)
+    if len(digits) != 10:
+        return False
+    total = sum(
+        int(digit) * weight for digit, weight in zip(digits[:9], range(10, 1, -1), strict=True)
+    )
+    check = 11 - (total % 11)
+    if check == 11:
+        check = 0
+    if check == 10:
+        return False
+    return int(digits[9]) == check
+
+
+def validate_ssn(value: str) -> bool:
+    """Validate US SSN structural rules (area/group/serial)."""
+
+    cleaned = value.strip()
+    match = re.fullmatch(r"(?:\d{3}-\d{2}-\d{4}|\d{9})", cleaned)
+    if not match:
+        return False
+    digits = _digits(cleaned)
+    area, group, serial = int(digits[:3]), int(digits[3:5]), int(digits[5:])
+    if area == 0 or area == 666 or area >= 900:
+        return False
+    return not (group == 0 or serial == 0)
+
+
+_IBAN_LENGTHS = {
+    "BE": 16,
+    "FR": 27,
+    "GB": 22,
+    "NL": 18,
+    "DE": 22,
+    "LU": 20,
+    "CH": 21,
+    "IT": 27,
+    "ES": 24,
+}
+
+
+def validate_iban(value: str) -> bool:
+    """Validate an IBAN with the ISO 13616 mod-97 rule."""
+
+    compact = re.sub(r"\s+", "", value).upper()
+    if not 15 <= len(compact) <= 34:
+        return False
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", compact):
+        return False
+    country = compact[:2]
+    expected_length = _IBAN_LENGTHS.get(country)
+    if expected_length is not None and len(compact) != expected_length:
+        return False
+    rearranged = compact[4:] + compact[:4]
+    numeric = "".join(str(int(char, 36)) for char in rearranged)
+    return int(numeric) % 97 == 1
+
+
+# ----------------------------------------------------------------------- patterns
+
+_ID_CANDIDATE_RE = re.compile(r"(?<![\d])(?:\d[.\s-]?){8,14}\d(?![\d])")
+_SSN_RE = re.compile(r"(?<![\d])\d{3}-\d{2}-\d{4}(?![\d])")
+_IBAN_RE = re.compile(
+    r"(?<![\w])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?(?![\w])",
+    re.IGNORECASE,
+)
+_PHONE_RE = re.compile(r"(?<![\w+])(?:\+|00)?(?:\(\d{1,4}\)|\d)(?:[\d\s()./-]{6,18})\d(?![\w])")
+_US_PHONE_RE = re.compile(
+    r"(?<![\d])(?:\+?1[\s.-]?)?(?:\([2-9]\d{2}\)|[2-9]\d{2})[\s.-][2-9]\d{2}[\s.-]\d{4}(?![\d])"
+)
+_EMAIL_RE = re.compile(
+    r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,24}(?![\w.-])", re.IGNORECASE
+)
+_ADDRESS_RE = re.compile(
+    r"(?i)\b\d{1,4}\s+(?:rue|avenue|av\.|boulevard|bd|chaussée|chaussee|place|"
+    r"impasse|chemin|route|street|st\.|road|rd\.|ave\.)\s+"
+    r"[A-Za-zÀ-ÿ0-9'’.-]+(?:\s+[A-Za-zÀ-ÿ0-9'’.-]+){0,4}\b"
+)
+_HONORIFIC_NAME_RE = re.compile(
+    r"\b(?i:M\.|MM\.|Mme|Mmes|Mlle|Dr|Dre|Pr|Mr\.?|Mrs\.?|Ms\.?|Doctor|Professor)"
+    r"\s+([A-ZÀ-Ý][\wÀ-ÿ'’.-]+(?:\s+[A-ZÀ-Ý][\wÀ-ÿ'’.-]+)?)"
+)
+
+_CLINICAL_NUMERIC_PATTERNS = (
+    re.compile(
+        r"(?i)\b(TA|PA|TAS|TAD|FC|FR|SpO2|SaO2|GCS|Apgar|acuité|acuite|"
+        r"testing(?:\s+musculaire)?|Bristol|Fitzpatrick|score|échelle|echelle|index)"
+        r"(?:\s*[:=]\s*|\s+)(?:\d{1,3}(?:[.,]\d+)?(?:\s*/\s*\d{1,3}(?:[.,]\d+)?)?|[IVX]{1,4})\b"
+    ),
+    re.compile(
+        r"(?i)\b\d{1,4}(?:[.,]\d+)?\s*"
+        r"(?:mg|mcg|µg|μg|g|kg|ml|cl|L|UI|IU|U|%|mmHg|bpm|cpm)"
+        r"(?:\s*/\s*(?:kg|j|jour|d|day|h|heure|hour|m2|m²))?(?!\w)"
+    ),
+    re.compile(
+        r"(?i)\b(?:SpO2|SaO2|HbA1c|glycémie|glycemie|CRP|VS|INR)\s*[:=]?\s*"
+        r"\d{1,3}(?:[.,]\d+)?\s*(?:%|g/L|mg/L|mmol/L)?(?!\w)"
+    ),
+    re.compile(
+        r"(?i)\b(?:score|échelle|echelle)\s+(?:de\s+)?"
+        r"(?:Glasgow|Apgar|Bristol|Fitzpatrick)\s*[:=]?\s*"
+        r"(?:\d{1,3}(?:\s*/\s*\d{1,3})?|[IVX]{1,4})\b"
+    ),
+    re.compile(
+        r"(?i)\b(?:Bristol|Fitzpatrick|Glasgow|Child-Pugh|NYHA)\s*"
+        r"(?:[1-9]\s*[-–]\s*(?:[1-9]|1[0-5])|[IVX]{1,4}\s*[-–]\s*[IVX]{1,4}|[A-C])\b"
+    ),
+)
+
+_CLINICAL_NEGATION_PATTERNS = (
+    re.compile(
+        r"\b(?:[Pp]as\s+d(?:e|u|')\s*[a-zà-ÿ'-]+(?:\s+[a-zà-ÿ'-]+){0,2}|"
+        r"[Aa]ucun(?:e)?\s+[a-zà-ÿ'-]+(?:\s+[a-zà-ÿ'-]+){0,2}|"
+        r"[Dd]enies\s+[a-z-]+(?:\s+[a-z-]+){0,3}|"
+        r"[Nn]o\s+(?:history\s+of\s+)?[a-z-]+(?:\s+[a-z-]+){0,3}|"
+        r"[Nn]egative\s+for\s+(?:[a-z-]+|COVID-19)(?:\s+[a-z-]+){0,2})\b"
+    ),
+)
+
+_ISO_DATETIME_RE = re.compile(
+    r"(?<!\d)(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?"
+    r"(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?(?!\d)"
+)
+_ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+_DMY_RE = re.compile(r"(?<!\d)(\d{2})([/.-])(\d{2})\2(\d{4})(?!\d)")
+_YMD_SLASH_RE = re.compile(r"(?<!\d)(\d{4})/(\d{2})/(\d{2})(?!\d)")
+
+
+def detect_protected_spans(text: str) -> list[ProtectedSpan]:
+    """Return merged clinical spans that numeric/date detectors must skip."""
+
+    if not text:
+        return []
+    spans: list[ProtectedSpan] = []
+    for pattern in _CLINICAL_NUMERIC_PATTERNS:
+        for match in pattern.finditer(text):
+            spans.append(
+                ProtectedSpan(
+                    start=match.start(),
+                    end=match.end(),
+                    kind="clinical_numeric",
+                    surface=match.group(0),
+                )
+            )
+    for pattern in _CLINICAL_NEGATION_PATTERNS:
+        for match in pattern.finditer(text):
+            spans.append(
+                ProtectedSpan(
+                    start=match.start(),
+                    end=match.end(),
+                    kind="clinical_negation",
+                    surface=match.group(0),
+                )
+            )
+    return merge_protected_spans(spans, text)
+
+
+def merge_protected_spans(spans: list[ProtectedSpan], text: str = "") -> list[ProtectedSpan]:
+    if not spans:
+        return []
+    ordered = sorted(spans, key=lambda item: (item.start, item.end))
+    merged: list[ProtectedSpan] = [ordered[0]]
+    for span in ordered[1:]:
+        last = merged[-1]
+        if span.start <= last.end:
+            preferred_kind = (
+                "clinical_numeric" if "clinical_numeric" in {last.kind, span.kind} else last.kind
+            )
+            new_end = max(last.end, span.end)
+            merged[-1] = ProtectedSpan(
+                start=last.start,
+                end=new_end,
+                kind=preferred_kind,
+                surface=text[last.start : new_end] if text else last.surface,
+            )
+        else:
+            merged.append(span)
+    return merged
+
+
+def text_slice(text: str | None, start: int, end: int) -> str:
+    """Placeholder surface for merged spans (never used for logging)."""
+
+    if text is None:
+        return ""
+    return text[start:end]
+
+
+def _overlaps(start: int, end: int, spans: list[ProtectedSpan] | list[SpanCandidate]) -> bool:
+    return any(start < span.end and end > span.start for span in spans)
+
+
+def _id_spans(text: str, protected: list[ProtectedSpan]) -> list[SpanCandidate]:
+    candidates: list[SpanCandidate] = []
+    for match in _ID_CANDIDATE_RE.finditer(text):
+        if _overlaps(match.start(), match.end(), protected):
+            continue
+        value = match.group(0)
+        if validate_niss(value):
+            candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_niss", 0.99))
+        elif validate_nir(value):
+            candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_nir", 0.99))
+        elif validate_nhs(value):
+            candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_nhs", 0.95))
+    for match in _SSN_RE.finditer(text):
+        if not _overlaps(match.start(), match.end(), protected) and validate_ssn(match.group(0)):
+            candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_ssn", 0.95))
+    return candidates
+
+
+def _candidate(match: re.Match[str], kind: str, source: str, confidence: float) -> SpanCandidate:
+    return SpanCandidate(
+        start=match.start(),
+        end=match.end(),
+        role=Role.PII,
+        kind=kind,
+        value=match.group(0),
+        source=source,
+        confidence=confidence,
+    )
+
+
+def detect_structured_spans(
+    text: str, protected: list[ProtectedSpan] | None = None
+) -> list[SpanCandidate]:
+    """Detect IDs, contacts, addresses and honorific-anchored names."""
+
+    if not text:
+        return []
+    protected = protected or []
+    candidates: list[SpanCandidate] = []
+    candidates.extend(_id_spans(text, protected))
+
+    for match in _IBAN_RE.finditer(text):
+        if _overlaps(match.start(), match.end(), protected + candidates):
+            continue
+        if validate_iban(match.group(0)):
+            candidates.append(_candidate(match, Kind.IBAN.value, "checksum_iban", 0.99))
+
+    for match in _PHONE_RE.finditer(text):
+        if _overlaps(match.start(), match.end(), protected + candidates):
+            continue
+        digits = _digits(match.group(0))
+        raw = match.group(0).strip()
+        if not 8 <= len(digits) <= 15:
+            continue
+        if not (
+            raw.startswith("+")
+            or raw.startswith("00")
+            or raw.startswith("0")
+            or raw.startswith("(")
+        ):
+            continue
+        if len(digits) == 10 and validate_nhs(match.group(0)):
+            continue
+        if validate_niss(match.group(0)) or validate_nir(match.group(0)):
+            continue
+        candidates.append(_candidate(match, Kind.PHONE.value, "phone", 0.9))
+
+    for match in _US_PHONE_RE.finditer(text):
+        if _overlaps(match.start(), match.end(), protected + candidates):
+            continue
+        raw = match.group(0)
+        if validate_niss(raw) or validate_nir(raw) or validate_nhs(raw) or validate_ssn(raw):
+            continue
+        candidates.append(_candidate(match, Kind.PHONE.value, "phone", 0.9))
+
+    for match in _EMAIL_RE.finditer(text):
+        if _overlaps(match.start(), match.end(), protected + candidates):
+            continue
+        candidates.append(_candidate(match, Kind.EMAIL.value, "email", 0.99))
+
+    for match in _ADDRESS_RE.finditer(text):
+        if _overlaps(match.start(), match.end(), protected + candidates):
+            continue
+        candidates.append(_candidate(match, Kind.ADDRESS.value, "address", 0.85))
+
+    for match in _HONORIFIC_NAME_RE.finditer(text):
+        start, end = match.start(1), match.end(1)
+        if _overlaps(start, end, protected + candidates):
+            continue
+        honorific = match.group(0)[: match.start(1) - match.start()].strip().lower()
+        kind = (
+            Kind.PRACTITIONER.value
+            if honorific.rstrip(".") in {"dr", "dre", "pr", "doctor", "professor"}
+            else Kind.PATIENT.value
+        )
+        candidates.append(
+            SpanCandidate(
+                start=start,
+                end=end,
+                role=Role.PII,
+                kind=kind,
+                value=match.group(1),
+                source="honorific_name",
+                confidence=0.9,
+            )
+        )
+
+    deduped: dict[tuple[int, int], SpanCandidate] = {}
+    for candidate in candidates:
+        key = (candidate.start, candidate.end)
+        existing = deduped.get(key)
+        if existing is None or candidate.confidence > existing.confidence:
+            deduped[key] = candidate
+    return sorted(deduped.values(), key=lambda item: (item.start, -(item.end - item.start)))
+
+
+# ------------------------------------------------------------------------- dates
+
+
+def detect_dates(text: str, protected: list[ProtectedSpan] | None = None) -> list[DateHit]:
+    """Detect dates eligible for coherent shifting, skipping clinical spans."""
+
+    if not text:
+        return []
+    protected = protected or []
+    hits: list[DateHit] = []
+    occupied: list[tuple[int, int]] = []
+
+    def add(start: int, end: int, style: str) -> None:
+        if _overlaps(start, end, protected):
+            return
+        if any(start < other_end and end > other_start for other_start, other_end in occupied):
+            return
+        hits.append(DateHit(start=start, end=end, value=text[start:end], style=style))
+        occupied.append((start, end))
+
+    for match in _ISO_DATETIME_RE.finditer(text):
+        try:
+            date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        except ValueError:
+            continue
+        add(match.start(), match.end(), "iso_datetime")
+    for match in _ISO_DATE_RE.finditer(text):
+        try:
+            date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        except ValueError:
+            continue
+        add(match.start(), match.end(), "iso_date")
+    for match in _YMD_SLASH_RE.finditer(text):
+        try:
+            date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        except ValueError:
+            continue
+        add(match.start(), match.end(), "ymd_slash")
+    for match in _DMY_RE.finditer(text):
+        try:
+            date(int(match.group(4)), int(match.group(3)), int(match.group(1)))
+        except ValueError:
+            continue
+        add(match.start(), match.end(), "dmy")
+    return sorted(hits, key=lambda item: item.start)
+
+
+def parse_date_value(value: str) -> date | None:
+    """Parse a standalone FHIR date (YYYY, YYYY-MM or YYYY-MM-DD)."""
+
+    value = value.strip()
+    for fmt in ("%Y-%m-%d", "%Y-%m", "%Y"):
+        try:
+            parsed = datetime.strptime(value, fmt)
+            return parsed.date()
+        except ValueError:
+            continue
+    return None
+
+
+def shift_date_string(value: str, delta_days: int) -> str | None:
+    """Shift a date/date-time string by ``delta_days`` while preserving style."""
+
+    iso_datetime = _ISO_DATETIME_RE.fullmatch(value)
+    if iso_datetime:
+        try:
+            original = date(
+                int(iso_datetime.group(1)),
+                int(iso_datetime.group(2)),
+                int(iso_datetime.group(3)),
+            )
+        except ValueError:
+            return None
+        shifted = original + timedelta(days=delta_days)
+        suffix = value[value.index("T") :]
+        return f"{shifted.isoformat()}{suffix}"
+    iso_date = _ISO_DATE_RE.fullmatch(value)
+    if iso_date:
+        try:
+            original = date(int(iso_date.group(1)), int(iso_date.group(2)), int(iso_date.group(3)))
+        except ValueError:
+            return None
+        return (original + timedelta(days=delta_days)).isoformat()
+    ymd_slash = _YMD_SLASH_RE.fullmatch(value)
+    if ymd_slash:
+        try:
+            original = date(
+                int(ymd_slash.group(1)),
+                int(ymd_slash.group(2)),
+                int(ymd_slash.group(3)),
+            )
+        except ValueError:
+            return None
+        shifted = original + timedelta(days=delta_days)
+        return shifted.strftime("%Y/%m/%d")
+    dmy = _DMY_RE.fullmatch(value)
+    if dmy:
+        try:
+            original = date(int(dmy.group(4)), int(dmy.group(3)), int(dmy.group(1)))
+        except ValueError:
+            return None
+        shifted = original + timedelta(days=delta_days)
+        separator = dmy.group(2)
+        return shifted.strftime(f"%d{separator}%m{separator}%Y")
+    parsed = parse_date_value(value)
+    if parsed is not None:
+        shifted = parsed + timedelta(days=delta_days)
+        if len(value) == 4:
+            return f"{shifted.year:04d}"
+        if len(value) == 7:
+            return shifted.strftime("%Y-%m")
+        return shifted.isoformat()
+    return None
+
+
+@dataclass(frozen=True)
+class StructuredResult:
+    candidates: tuple[SpanCandidate, ...]
+    protected: tuple[ProtectedSpan, ...]
+    dates: tuple[DateHit, ...]
+
+
+def detect_structured(text: str, protected: list[ProtectedSpan] | None = None) -> StructuredResult:
+    """Convenience entry point used by the resolver and tests."""
+
+    protected_spans = list(protected) if protected is not None else detect_protected_spans(text)
+    dates = detect_dates(text, protected_spans)
+    candidates = detect_structured_spans(text, protected_spans)
+    return StructuredResult(
+        candidates=tuple(candidates),
+        protected=tuple(protected_spans),
+        dates=tuple(dates),
+    )
