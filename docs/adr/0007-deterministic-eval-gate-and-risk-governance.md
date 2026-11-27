@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-27
-- **Deciders**: Souhail El-Alaoui
+- **Deciders**: Souhail Chafai
 - **Related ADRs**: [ADR-0001](0001-dual-architecture-privacy-focus.md), [ADR-0004](0004-deterministic-first-cascade-and-pluggable-local-ner.md), [ADR-0005](0005-span-selective-collision-resolution-and-provenance-audit.md), [ADR-0006](0006-safe-harbor-clinical-integrity-and-kind-only-ops.md)
 - **Governance Hazard IDs**: `H-01`, `H-02`, `H-03`, `H-04`, `H-05`, `H-06`, `H-07`, `H-08`, `H-09`, `H-10`
 

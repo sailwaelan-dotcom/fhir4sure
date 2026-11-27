@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-27
-- **Deciders**: Souhail El-Alaoui
+- **Deciders**: Souhail Chafai
 - **Related ADRs**: [ADR-0002](0002-fhir-r4b-compliance-and-hidden-vectors.md), [ADR-0007](0007-deterministic-eval-gate-and-risk-governance.md)
 - **Governance Hazard IDs**: `H-09`, `H-10`
 

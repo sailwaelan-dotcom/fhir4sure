@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-27
-- **Deciders**: Souhail El-Alaoui
+- **Deciders**: Souhail Chafai
 - **Related ADRs**: [ADR-0003](0003-ephemeral-stateless-pseudonymization-and-aead.md), [ADR-0004](0004-deterministic-first-cascade-and-pluggable-local-ner.md), [ADR-0007](0007-deterministic-eval-gate-and-risk-governance.md)
 - **Governance Hazard IDs**: `H-01`, `H-03`, `H-04`
 

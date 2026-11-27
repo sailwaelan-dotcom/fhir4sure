@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-27
-- **Deciders**: Souhail El-Alaoui
+- **Deciders**: Souhail Chafai
 - **Related ADRs**: [ADR-0001](0001-dual-architecture-privacy-focus.md), [ADR-0003](0003-ephemeral-stateless-pseudonymization-and-aead.md), [ADR-0006](0006-safe-harbor-clinical-integrity-and-kind-only-ops.md)
 - **Governance Hazard IDs**: `H-02`, `H-07`, `H-09`
 

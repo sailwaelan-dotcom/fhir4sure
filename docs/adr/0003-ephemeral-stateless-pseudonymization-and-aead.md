@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-27
-- **Deciders**: Souhail El-Alaoui
+- **Deciders**: Souhail Chafai
 - **Related ADRs**: [ADR-0002](0002-fhir-r4b-compliance-and-hidden-vectors.md), [ADR-0005](0005-span-selective-collision-resolution-and-provenance-audit.md), [ADR-0006](0006-safe-harbor-clinical-integrity-and-kind-only-ops.md)
 - **Governance Hazard IDs**: `H-06`, `H-08`
 

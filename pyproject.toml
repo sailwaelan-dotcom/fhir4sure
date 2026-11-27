@@ -10,7 +10,7 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [
-    { name = "Souhail El-Alaoui" },
+    { name = "Souhail Chafai" },
 ]
 dependencies = [
     "fhir.resources>=7.1,<9",
