@@ -303,7 +303,7 @@ class FhirScrubber:
             return self._scrub_identifier(value, path, resource_type)
         if self._is_contact_point(value, parent_key):
             return self._scrub_contact_point(value, path, resource_type)
-        if self._is_attachment(value):
+        if self._is_attachment(value, parent_key):
             return self._scrub_attachment(value, path, resource_type)
         if isinstance(value.get("div"), str) and "status" in value:
             result = dict(value)
@@ -341,6 +341,15 @@ class FhirScrubber:
     ) -> str:
         if parent_key == "id" and self._should_remap_id(resource_type):
             return self.session.fhir_id_for(resource_type, value)
+        if parent_key == "fullUrl":
+            stripped = value.strip()
+            match = _REFERENCE_RE.search(stripped)
+            if match and self._should_remap_id(match.group(1)):
+                ref_type, ref_id = match.group(1), match.group(2)
+                return f"urn:fhir4sure:{ref_type}:{self.session.fhir_id_for(ref_type, ref_id)}"
+            if stripped:
+                return f"urn:fhir4sure:Entry:{self.session.fhir_id_for('Entry', stripped)}"
+            return value
         if parent_key == "reference":
             match = _REFERENCE_RE.match(value.strip())
             if match and self._should_remap_id(match.group(1)):
@@ -403,9 +412,17 @@ class FhirScrubber:
         return parent_key == "telecom" and "value" in value and "resourceType" not in value
 
     @staticmethod
-    def _is_attachment(value: dict[str, Any]) -> bool:
-        return "resourceType" not in value and (
-            "data" in value or ("url" in value and "contentType" in value)
+    def _is_attachment(value: dict[str, Any], parent_key: str | None = None) -> bool:
+        if "resourceType" in value:
+            return False
+        if parent_key in {"extension", "modifierExtension"}:
+            return False
+        if any(k.startswith("value") for k in value) or "extension" in value:
+            return False
+        return (
+            parent_key in {"attachment", "photo", "presentedForm", "contentAttachment"}
+            or "data" in value
+            or "url" in value
         )
 
     def _scrub_human_name(
@@ -567,7 +584,7 @@ class FhirScrubber:
         raw_content_type = value.get("contentType")
         data = value.get("data")
         url = value.get("url")
-        if url is not None and data is None:
+        if url is not None:
             raise BlockedError(BlockCode.BLOCK_UNSUPPORTED_BINARY, ErrorKind.BINARY_ATTACHMENT)
         if data is None:
             return value
@@ -629,10 +646,15 @@ class FhirScrubber:
             for d in result.decisions
             if d.replacement is not None and d.role in {Role.PII, Role.AMBIGUOUS}
         ]
-        for hit in detect_dates(joined, detect_protected_spans(joined)):
+        for hit in detect_dates(
+            joined,
+            detect_protected_spans(joined),
+            language=self.language,
+            max_exposed_age=self.policy.max_exposed_age,
+        ):
             if any(hit.start < d.end and hit.end > d.start for d in result.decisions):
                 continue
-            shifted = shift_date_string(hit.value, self.session.delta_days)
+            shifted = shift_date_string(hit.value, self.session.delta_days, style=hit.style)
             if shifted is not None and shifted != hit.value:
                 edits.append((hit.start, hit.end, shifted))
         edits.sort(key=lambda item: (item[0], -(item[1] - item[0])))

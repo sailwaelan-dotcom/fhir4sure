@@ -309,7 +309,8 @@ def render_text(
         if shifted is None or shifted == hit.value:
             continue
         edits.append((hit.start, hit.end, shifted, None))
-        date_shifts.append((shifted, hit.value))
+        if hit.style not in {"birth_year_cap", "birth_date_cap"}:
+            date_shifts.append((shifted, hit.value))
 
     edits.sort(key=lambda item: (item[0], -(item[1] - item[0])))
     chunks: list[str] = []

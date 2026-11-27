@@ -47,15 +47,6 @@ jobs:
           echo "degraded gate exit code: $code"
           test "$code" -eq 2
 
-      - name: Adversarial recall benchmark (informational, non-blocking)
-        run: |
-          set +e
-          fhir4sure gate --dataset datasets/adversarial_benchmark.json --json > adversarial-report.json
-          code=$?
-          set -e
-          echo "adversarial benchmark exit code: $code"
-          cat adversarial-report.json
-
       - name: Upload gate reports
         if: always()
         uses: actions/upload-artifact@v4

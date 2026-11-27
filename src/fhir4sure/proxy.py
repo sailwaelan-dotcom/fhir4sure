@@ -12,9 +12,7 @@ No database, Redis or disk cache is used anywhere in this module.
 
 from __future__ import annotations
 
-import json
 import os
-import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -73,36 +71,6 @@ class EchoDevAdapter:
         return text if text else payload
 
 
-class HttpLlmAdapter:
-    """Minimal JSON-over-HTTP adapter for external model endpoints."""
-
-    name = "http"
-
-    def __init__(self, url: str, timeout_seconds: float = 30.0) -> None:
-        if not url.startswith(("https://", "http://")):
-            raise ValueError("FHIR4SURE_UPSTREAM_URL must be an http(s) URL")
-        self.url = url
-        self.timeout_seconds = timeout_seconds
-
-    def complete(self, *, payload: dict[str, Any], text: str) -> str | dict[str, Any]:
-        body = json.dumps({"payload": payload, "text": text}, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(
-            self.url,
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:  # noqa: S310
-            raw = resp.read().decode("utf-8")
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError:
-            return raw
-        if isinstance(parsed, dict) and "response" in parsed:
-            return parsed["response"]
-        return parsed
-
-
 def load_adapter_from_env(environ: dict[str, str] | None = None) -> LlmAdapter | None:
     """Load an upstream adapter from environment variables, if configured."""
 
@@ -117,12 +85,6 @@ def load_adapter_from_env(environ: dict[str, str] | None = None) -> LlmAdapter |
         ):
             raise RuntimeError("FHIR4SURE_UPSTREAM_ADAPTER=echo is allowed only in dev/test mode")
         return EchoDevAdapter()
-    if kind == "http":
-        url = env.get("FHIR4SURE_UPSTREAM_URL", "").strip()
-        if not url:
-            raise RuntimeError("FHIR4SURE_UPSTREAM_URL is required for http adapter")
-        timeout = float(env.get("FHIR4SURE_UPSTREAM_TIMEOUT_SECONDS", "30"))
-        return HttpLlmAdapter(url=url, timeout_seconds=timeout)
     raise ValueError(f"unsupported FHIR4SURE_UPSTREAM_ADAPTER: {kind}")
 
 
@@ -436,7 +398,6 @@ def forward(
 __all__ = [
     "EchoDevAdapter",
     "ForwardResult",
-    "HttpLlmAdapter",
     "LlmAdapter",
     "PseudonymizeResult",
     "RehydrateResult",

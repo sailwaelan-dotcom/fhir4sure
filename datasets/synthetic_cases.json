@@ -44,6 +44,10 @@
           "kind": "clear",
           "preserved": ["syndrome de Cushing"],
           "masked_surfaces": ["M. Cushing", "Jean Cushing"]
+        },
+        "roundtrip": {
+          "mode": "contains",
+          "values": ["Jean Cushing", "House", "syndrome de Cushing", "TA 12/8"]
         }
       }
     },
@@ -589,10 +593,10 @@
     {
       "id": "fr-age-cap-01",
       "language": "fr",
-      "description": "Birth dates older than the Safe Harbor threshold are capped in FHIR and prose.",
+      "description": "Birth dates older than the Safe Harbor threshold are irreversibly capped in FHIR and prose without corrupting clinical numbers.",
       "input": {
         "mode": "raw",
-        "text": "Patient né en 1930, TA 12/8.",
+        "text": "Patient né en 1930, né le 04/05/1930. Apport 1900 kcal/j, TA 12/8.",
         "metadata": {
           "patient": {
             "resourceType": "Patient",
@@ -603,11 +607,10 @@
       },
       "expect": {
         "outcome": "pseudonymized",
-        "must_not_leak": ["Jean Dupont", "1930-05-04", "1930"],
-        "must_contain": ["1900-01-01", "1900"],
-        "clinical_invariants": ["TA 12/8"],
-        "min_date_shifts": 1,
-        "roundtrip": {"mode": "exact_text"}
+        "must_not_leak": ["Jean Dupont", "1930-05-04", "04/05/1930", "1930"],
+        "must_contain": ["1900-01-01", "1900", "1900 kcal/j"],
+        "clinical_invariants": ["TA 12/8", "1900 kcal/j"],
+        "roundtrip": {"mode": "contains", "values": ["1900 kcal/j", "TA 12/8"]}
       }
     },
     {

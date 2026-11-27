@@ -427,7 +427,7 @@ def test_hyphenated_trigger_does_not_bypass_eponym_collision(lexicon, keyring) -
 
 def test_prose_birth_year_cap_and_safe_restoration(lexicon, keyring) -> None:
     result = pseudonymize(
-        text="Patient né en 1930, TA 12/8.",
+        text="Patient né en 1930, né le 04/05/1930. Apport 1900 kcal/j, TA 12/8.",
         metadata={
             "patient": {
                 "resourceType": "Patient",
@@ -442,8 +442,10 @@ def test_prose_birth_year_cap_and_safe_restoration(lexicon, keyring) -> None:
     assert result.outcome == "pseudonymized"
     assert result.text is not None
     assert "1930" not in result.text
+    assert "04/05/1930" not in result.text
     assert "1900" in result.text
-    assert result.manifest["date_shift_count"] >= 1
+    assert "1900-01-01" in result.text
+    assert "1900 kcal/j" in result.text
     assert result.payload is not None
     assert result.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
     restored = rehydrate(
@@ -452,7 +454,9 @@ def test_prose_birth_year_cap_and_safe_restoration(lexicon, keyring) -> None:
         payload=result.payload,
         keyring=keyring,
     )
-    assert restored.text == "Patient né en 1930, TA 12/8."
+    assert restored.text is not None
+    assert "1900 kcal/j" in restored.text
+    assert "1930 kcal/j" not in restored.text
     assert restored.payload is not None
     assert restored.payload["entry"][0]["resource"]["birthDate"] == "1900-01-01"
 
@@ -604,3 +608,122 @@ def test_fail_closed_keyring_readyz_body_limit_and_sync_routes(
     for route in sized_app.routes:
         if getattr(route, "path", "") in {"/v1/pseudonymize", "/v1/rehydrate", "/v1/proxy/forward"}:
             assert not inspect.iscoroutinefunction(route.endpoint)
+
+
+def test_en_mdy_stay_interval_and_belgian_landlines(lexicon, keyring) -> None:
+    from datetime import datetime
+
+    en_res = pseudonymize(
+        text="Admitted 03/05/2025, discharged 03/25/2025.",
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+        delta_days=30,
+    )
+    assert en_res.outcome == "pseudonymized"
+    assert en_res.text == "Admitted 04/04/2025, discharged 04/24/2025."
+    d1 = datetime.strptime("04/04/2025", "%m/%d/%Y")
+    d2 = datetime.strptime("04/24/2025", "%m/%d/%Y")
+    assert (d2 - d1).days == 20
+
+    be_res = pseudonymize(
+        text="Joignable au 02/764.11.11 ou 04/366.21.11.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert be_res.outcome == "pseudonymized"
+    assert be_res.text is not None
+    assert "02/764.11.11" not in be_res.text
+    assert "04/366.21.11" not in be_res.text
+    assert "[PHONE_1]" in be_res.text
+    assert "[PHONE_2]" in be_res.text
+
+
+def test_fhir_entity_key_fullurl_and_attachment_url_bypasses(lexicon, keyring) -> None:
+    bundle = {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+            {
+                "fullUrl": "https://ehr.local/fhir/Patient/p1",
+                "resource": {
+                    "resourceType": "Patient",
+                    "id": "p1",
+                    "name": [{"given": ["Jean"], "family": "Cushing"}],
+                },
+            },
+            {
+                "fullUrl": "urn:uuid:obs-123",
+                "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-1",
+                    "status": "final",
+                    "code": {"text": "Note"},
+                    "subject": {"reference": "Patient/p1"},
+                    "valueString": "Jean Cushing stable.",
+                },
+            },
+        ],
+    }
+    res = pseudonymize(payload=bundle, language="fr", lexicon=lexicon, keyring=keyring)
+    assert res.outcome == "pseudonymized"
+    assert res.payload is not None
+    assert res.payload["entry"][0]["fullUrl"] == "urn:fhir4sure:Patient:patient-1"
+    assert res.payload["entry"][1]["fullUrl"].startswith("urn:fhir4sure:Entry:")
+    assert res.payload["entry"][0]["resource"]["name"][0]["text"] == "[PATIENT_1]"
+    assert res.payload["entry"][1]["resource"]["valueString"] == "[PATIENT_1] stable."
+
+    for attachment in (
+        {"url": "https://ehr.local/patients/p1/scan.pdf"},
+        {
+            "contentType": "text/plain",
+            "url": "https://ehr.local/patients/p1/note.txt",
+            "data": "SGVsbG8=",
+        },
+    ):
+        doc = {
+            "resourceType": "DocumentReference",
+            "id": "d-url",
+            "status": "current",
+            "content": [{"attachment": attachment}],
+        }
+        blocked = pseudonymize(payload=doc, language="fr", lexicon=lexicon, keyring=keyring)
+        assert blocked.outcome == "blocked"
+        assert blocked.block_code is not None
+        assert blocked.block_code.value == "BLOCK_UNSUPPORTED_BINARY"
+
+
+def test_cli_no_seal_streaming_413_and_no_http_adapter(
+    lexicon, keyring, monkeypatch, capsys
+) -> None:
+    import fhir4sure.proxy as proxy_mod
+    from fhir4sure.cli import main as cli_main
+
+    assert not hasattr(proxy_mod, "HttpLlmAdapter")
+
+    monkeypatch.delenv("FHIR4SURE_AEAD_KEYS", raising=False)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setenv("FHIR4SURE_ENV", "production")
+
+    rc_ok = cli_main(["pseudonymize", "--text", "TA 12/8.", "--no-seal", "--json"])
+    assert rc_ok == 0
+    out_ok = json.loads(capsys.readouterr().out)
+    assert out_ok["outcome"] == "pseudonymized"
+
+    rc_fail = cli_main(["pseudonymize", "--text", "TA 12/8.", "--json"])
+    assert rc_fail == 2
+    err_fail = json.loads(capsys.readouterr().err)
+    assert err_fail == {"error": {"code": "BLOCK_POLICY_VIOLATION", "kind": "not_ready"}}
+
+    sized_app = create_app(lexicon=lexicon, keyring=keyring, max_body_bytes=32)
+    sized_client = TestClient(sized_app, raise_server_exceptions=False)
+
+    def chunked_body():
+        yield b'{"text": "'
+        yield b"A" * 100
+        yield b'"}'
+
+    oversized = sized_client.post("/v1/pseudonymize", content=chunked_body())
+    assert oversized.status_code == 413
+    assert oversized.json()["error"]["kind"] == "payload_too_large"

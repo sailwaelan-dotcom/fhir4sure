@@ -263,6 +263,10 @@ _EN_TEXT_DATE_DMY_RE = re.compile(
     r"(?i)(?<!\d)(\d{1,2})\s+(" + "|".join(_EN_MONTHS) + r")\s+(\d{4})(?!\d)"
 )
 _BIRTH_YEAR_RE = re.compile(r"(?i)\b(?:né(?:e)?\s+en|born\s+in)\s+((?:18|19|20)\d{2})\b")
+_BIRTH_FULL_DATE_RE = re.compile(
+    r"(?i)\b(?:né(?:e)?\s+le|born(?:\s+on)?|DOB\s*[:=]?|date\s+de\s+naissance\s*[:=]?)\s+"
+    r"(?:(\d{4})-(\d{2})-(\d{2})|(\d{2})([/.-])(\d{2})\5(\d{4}))(?!\d)"
+)
 
 
 def detect_protected_spans(text: str) -> list[ProtectedSpan]:
@@ -365,7 +369,10 @@ def _candidate(match: re.Match[str], kind: str, source: str, confidence: float) 
 
 
 def detect_structured_spans(
-    text: str, protected: list[ProtectedSpan] | None = None
+    text: str,
+    protected: list[ProtectedSpan] | None = None,
+    *,
+    language: str = "fr",
 ) -> list[SpanCandidate]:
     """Detect IDs, contacts, addresses and honorific-anchored names."""
 
@@ -381,7 +388,7 @@ def detect_structured_spans(
         if validate_iban(match.group(0)):
             candidates.append(_candidate(match, Kind.IBAN.value, "checksum_iban", 0.99))
 
-    date_spans = detect_dates(text, protected)
+    date_spans = detect_dates(text, protected, language=language)
     blocked_for_phone = protected + candidates + date_spans
 
     for match in _PHONE_RE.finditer(text):
@@ -389,7 +396,7 @@ def detect_structured_spans(
             continue
         digits = _digits(match.group(0))
         raw = match.group(0).strip()
-        if "/" in raw and not (raw.startswith("+") or raw.startswith("00")):
+        if _DMY_RE.fullmatch(raw) or _YMD_SLASH_RE.fullmatch(raw):
             continue
         if not 8 <= len(digits) <= 15:
             continue
@@ -464,6 +471,7 @@ def detect_dates(
     text: str,
     protected: list[ProtectedSpan] | None = None,
     *,
+    language: str = "fr",
     max_exposed_age: int = 89,
 ) -> list[DateHit]:
     """Detect dates eligible for coherent shifting, skipping clinical spans."""
@@ -481,6 +489,47 @@ def detect_dates(
             return
         hits.append(DateHit(start=start, end=end, value=text[start:end], style=style))
         occupied.append((start, end))
+
+    today = date.today()
+    current_year = today.year
+    for match in _BIRTH_FULL_DATE_RE.finditer(text):
+        if match.group(1) is not None:
+            b_year, b_month, b_day = (
+                int(match.group(1)),
+                int(match.group(2)),
+                int(match.group(3)),
+            )
+            b_start, b_end = match.start(1), match.end(3)
+            bdate: date | None = None
+            try:
+                bdate = date(b_year, b_month, b_day)
+            except ValueError:
+                continue
+        else:
+            first, sep, second, b_year = (
+                int(match.group(4)),
+                match.group(5),
+                int(match.group(6)),
+                int(match.group(7)),
+            )
+            b_start, b_end = match.start(4), match.end(7)
+            bdate = None
+            order = ("mdy", "dmy") if (language == "en" and sep == "/") else ("dmy", "mdy")
+            for fmt in order:
+                if fmt == "mdy" and sep != "/":
+                    continue
+                try:
+                    bdate = (
+                        date(b_year, first, second) if fmt == "mdy" else date(b_year, second, first)
+                    )
+                    break
+                except ValueError:
+                    continue
+            if bdate is None:
+                continue
+        age = current_year - bdate.year - ((today.month, today.day) < (bdate.month, bdate.day))
+        if age > max_exposed_age:
+            add(b_start, b_end, "birth_date_cap")
 
     for match in _ISO_DATETIME_RE.finditer(text):
         try:
@@ -507,16 +556,17 @@ def detect_dates(
             int(match.group(3)),
             int(match.group(4)),
         )
-        try:
-            date(year, second, first)
-            add(match.start(), match.end(), "dmy")
-            continue
-        except ValueError:
-            pass
-        if sep == "/":
+        order = ("mdy", "dmy") if (language == "en" and sep == "/") else ("dmy", "mdy")
+        for fmt in order:
+            if fmt == "mdy" and sep != "/":
+                continue
             try:
-                date(year, first, second)
-                add(match.start(), match.end(), "mdy")
+                if fmt == "mdy":
+                    date(year, first, second)
+                else:
+                    date(year, second, first)
+                add(match.start(), match.end(), fmt)
+                break
             except ValueError:
                 continue
     for match in _FR_TEXT_DATE_RE.finditer(text):
@@ -546,7 +596,6 @@ def detect_dates(
         except ValueError:
             continue
         add(match.start(), match.end(), "en_text_dmy")
-    current_year = date.today().year
     for match in _BIRTH_YEAR_RE.finditer(text):
         year = int(match.group(1))
         if current_year - year > max_exposed_age:
@@ -572,6 +621,8 @@ def shift_date_string(value: str, delta_days: int, style: str | None = None) -> 
 
     if style == "birth_year_cap":
         return "1900"
+    if style == "birth_date_cap":
+        return "1900-01-01"
     iso_datetime = _ISO_DATETIME_RE.fullmatch(value)
     if iso_datetime:
         try:
@@ -681,12 +732,14 @@ class StructuredResult:
     dates: tuple[DateHit, ...]
 
 
-def detect_structured(text: str, protected: list[ProtectedSpan] | None = None) -> StructuredResult:
+def detect_structured(
+    text: str, protected: list[ProtectedSpan] | None = None, *, language: str = "fr"
+) -> StructuredResult:
     """Convenience entry point used by the resolver and tests."""
 
     protected_spans = list(protected) if protected is not None else detect_protected_spans(text)
-    dates = detect_dates(text, protected_spans)
-    candidates = detect_structured_spans(text, protected_spans)
+    dates = detect_dates(text, protected_spans, language=language)
+    candidates = detect_structured_spans(text, protected_spans, language=language)
     return StructuredResult(
         candidates=tuple(candidates),
         protected=tuple(protected_spans),

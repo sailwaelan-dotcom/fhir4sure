@@ -53,7 +53,7 @@ class Pseudonymizer:
         protected = detect_protected_spans(text)
         anchor_occurrences = find_anchor_occurrences(text, self.anchors)
         eponym_hits = detect_eponyms(text, self.lexicon, language)
-        structured_candidates = detect_structured_spans(text, protected)
+        structured_candidates = detect_structured_spans(text, protected, language=language)
         ner_candidates = self.ner.detect(text, language)
         resolution = resolve_spans(
             text=text,
@@ -75,6 +75,7 @@ class Pseudonymizer:
         date_hits = detect_dates(
             text,
             protected,
+            language=language,
             max_exposed_age=self.policy.max_exposed_age,
         )
         rendered = render_text(

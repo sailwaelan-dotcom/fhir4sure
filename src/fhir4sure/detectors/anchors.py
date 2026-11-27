@@ -188,13 +188,12 @@ def _extract_resource(anchors: list[Anchor], resource: dict[str, Any], fallback:
     res_id = str(resource.get("id", "")).strip()
     if resource_type in {"Patient", "Practitioner", "RelatedPerson"}:
         kind = Kind.PRACTITIONER.value if resource_type == "Practitioner" else Kind.PATIENT.value
-        entity_key = f"{resource_type.lower()}:{res_id}" if res_id else None
         _extract_human_names(
             anchors,
             resource.get("name"),
             kind,
             resource_type.lower(),
-            entity_key=entity_key,
+            entity_key=None,
         )
         _extract_identifier(
             anchors, resource.get("identifier"), f"{resource_type.lower()}:identifier"

@@ -102,6 +102,8 @@ def _cmd_gate(args: argparse.Namespace) -> int:
 
 
 def _cmd_pseudonymize(args: argparse.Namespace) -> int:
+    from fhir4sure.crypto import KeyRing
+    from fhir4sure.errors import BlockCode, ErrorKind
     from fhir4sure.policy import DEFAULT_POLICY
     from fhir4sure.proxy import pseudonymize
 
@@ -116,12 +118,28 @@ def _cmd_pseudonymize(args: argparse.Namespace) -> int:
     if args.ambiguity_mode is not None:
         policy = policy.with_ambiguity_mode(args.ambiguity_mode)
 
+    if args.no_seal:
+        keyring = KeyRing.from_env(allow_ephemeral=True)
+    else:
+        try:
+            keyring = KeyRing.from_env()
+        except RuntimeError:
+            error = {
+                "error": {
+                    "code": BlockCode.BLOCK_POLICY_VIOLATION.value,
+                    "kind": ErrorKind.NOT_READY.value,
+                }
+            }
+            print(json.dumps(error, ensure_ascii=False) if args.json else error, file=sys.stderr)
+            return 2
+
     result = pseudonymize(
         payload=payload,
         text=text,
         metadata=metadata,
         language=args.language,
         policy=policy,
+        keyring=keyring,
         seal=not args.no_seal,
     )
     if result.blocked:

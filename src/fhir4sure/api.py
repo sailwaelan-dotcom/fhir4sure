@@ -207,14 +207,19 @@ def create_app(
                         ErrorKind.PAYLOAD_TOO_LARGE.value,
                         413,
                     )
-        body_bytes = await request.body()
-        if len(body_bytes) > app.state.max_body_bytes:
-            return _error_response(
-                request,
-                BlockCode.BLOCK_POLICY_VIOLATION.value,
-                ErrorKind.PAYLOAD_TOO_LARGE.value,
-                413,
-            )
+        chunks: list[bytes] = []
+        total_bytes = 0
+        async for chunk in request.stream():
+            total_bytes += len(chunk)
+            if total_bytes > app.state.max_body_bytes:
+                return _error_response(
+                    request,
+                    BlockCode.BLOCK_POLICY_VIOLATION.value,
+                    ErrorKind.PAYLOAD_TOO_LARGE.value,
+                    413,
+                )
+            chunks.append(chunk)
+        request._body = b"".join(chunks)
         response = await call_next(request)
         elapsed = time.perf_counter() - started
         with suppress(Exception):

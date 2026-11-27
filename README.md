@@ -56,13 +56,13 @@ python -m pip install -e ".[dev]"
 # Deterministic release gate (PASS, exit 0)
 fhir4sure gate --dataset datasets/synthetic_cases.json --json
 
-# Pseudonymize raw text with patient metadata
+# Pseudonymize raw text with patient metadata (ephemeral local demo without sealing)
 fhir4sure pseudonymize \
   --text "M. Cushing présente un syndrome de Cushing. TA 12/8." \
-  --metadata metadata.json --json
+  --metadata metadata.json --no-seal --json
 
-# Run the FastAPI microservice
-fhir4sure serve --host 0.0.0.0 --port 8000
+# Run the FastAPI microservice (dev mode; use FHIR4SURE_AEAD_KEYS outside dev)
+FHIR4SURE_ENV=dev fhir4sure serve --host 0.0.0.0 --port 8000
 ```
 
 `metadata.json`:
@@ -88,7 +88,8 @@ Build the non-root container:
 
 ```bash
 docker build -t fhir4sure:0.2.0 .
-docker run --rm -p 8000:8000 fhir4sure:0.2.0
+docker run --rm -p 8000:8000 -e FHIR4SURE_ENV=dev fhir4sure:0.2.0
+# Outside dev, pass -e FHIR4SURE_AEAD_KEYS='{"2026-11":"<base64-32-byte-key>"}'
 ```
 
 ---
@@ -110,7 +111,7 @@ fhir4sure gate --dataset datasets/degraded_gate_smoke.json --json # BLOCK_DEPLOY
 FHIR 4sure is a **Reference Architecture & RUO Privacy Proxy**. Before any real-world clinical deployment, integrators must provide:
 - **Perimeter Security**: an upstream API Gateway handling AuthN/AuthZ (mTLS/OAuth2), rate limiting, and network egress controls.
 - **Regulatory & Legal Compliance**: under **GDPR Art. 4(5) & Art. 9**, reversible pseudonymization remains personal health data while keys exist; HDS/compliant hosting, a DPA/SCC (or BAA) with any external model provider, and a DPIA/AIPD are mandatory.
-- **Clinical Corpus Validation**: enable `.[ner]` (`FHIR4SURE_NER_BACKEND=spacy`) and benchmark on a representative, annotated local hospital corpus before clinical rollout (`datasets/adversarial_benchmark.json` documents the `NullNerDetector` threat boundary).
+- **Clinical Corpus Validation**: enable the Python SDK extra `.[ner]` (`FHIR4SURE_NER_BACKEND=spacy`) and benchmark on a representative, annotated local hospital corpus before clinical rollout (`NullNerDetector` only covers deterministic rules, checksums, and anchored metadata).
 
 ---
 
