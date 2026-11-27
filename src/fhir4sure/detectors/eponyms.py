@@ -41,13 +41,48 @@ def _lookback_has_trigger(lookback: str, triggers: tuple[str, ...]) -> bool:
     return False
 
 
+_LOOKAHEAD_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "the",
+        "has",
+        "have",
+        "had",
+        "is",
+        "was",
+        "with",
+        "for",
+        "of",
+        "un",
+        "une",
+        "le",
+        "la",
+        "les",
+        "de",
+        "du",
+        "des",
+        "est",
+        "et",
+        "ou",
+        "presente",
+        "evoque",
+    }
+)
+
+
 def _lookahead_has_noun(after: str, nouns: tuple[str, ...]) -> bool:
     stripped = _POSSESSIVE_RE.sub("", after, count=1)
     for noun in nouns:
         folded_noun = fold(noun)
-        pattern = r"^(?:[a-zà-ÿ-]+\s+){0,2}" + re.escape(folded_noun) + r"(?!\w)"
-        if re.match(pattern, stripped):
-            return True
+        match = re.match(
+            r"^(?:([a-zà-ÿ-]+)\s+)?" + re.escape(folded_noun) + r"(?!\w)",
+            stripped,
+        )
+        if match:
+            modifier = match.group(1)
+            if modifier is None or fold(modifier) not in _LOOKAHEAD_STOPWORDS:
+                return True
     return False
 
 

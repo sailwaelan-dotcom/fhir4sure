@@ -727,3 +727,75 @@ def test_cli_no_seal_streaming_413_and_no_http_adapter(
     oversized = sized_client.post("/v1/pseudonymize", content=chunked_body())
     assert oversized.status_code == 413
     assert oversized.json()["error"]["kind"] == "payload_too_large"
+
+
+def test_unanchored_honorific_eponym_lookahead_and_slashed_fr_phone(lexicon, keyring) -> None:
+    r1 = pseudonymize(
+        text="M. Cushing présente un syndrome de Cushing. TA 12/8.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r1.outcome == "pseudonymized"
+    assert r1.text == "M. [PATIENT_1] présente un syndrome de Cushing. TA 12/8."
+
+    r2 = pseudonymize(
+        text="Dr. Cushing évoque un syndrome de Marfan.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r2.outcome == "pseudonymized"
+    assert r2.text is not None
+    assert "Cushing" not in r2.text
+    assert "[PRACTITIONER_1]" in r2.text
+    assert "syndrome de Marfan" in r2.text
+
+    r3 = pseudonymize(
+        text="Mr. Wilson has a disease of the liver.",
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r3.outcome == "pseudonymized"
+    assert r3.text is not None
+    assert "Wilson" not in r3.text
+    assert "[PATIENT_1]" in r3.text
+
+    r4 = pseudonymize(
+        text="Cushing présente un syndrome de Marfan.",
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Jean"], "family": "Cushing"}],
+            }
+        },
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r4.outcome == "blocked"
+    assert r4.block_code is not None
+    assert r4.block_code.value == "BLOCK_CONFLICT"
+
+    r5 = pseudonymize(
+        text="Tél 01/23/45/67/89 et 04/70/12/34/56.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r5.outcome == "pseudonymized"
+    assert r5.text is not None
+    assert "01/23/45/67/89" not in r5.text
+    assert "04/70/12/34/56" not in r5.text
+    assert "[PHONE_1]" in r5.text
+    assert "[PHONE_2]" in r5.text
+
+    r6 = pseudonymize(
+        text="Glasgow Coma Scale 14/15, Bristol stool scale 6, Wilson's disease.",
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r6.outcome == "pseudonymized"
+    assert r6.text == "Glasgow Coma Scale 14/15, Bristol stool scale 6, Wilson's disease."

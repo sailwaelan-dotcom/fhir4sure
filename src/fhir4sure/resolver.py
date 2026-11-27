@@ -211,7 +211,7 @@ def resolve_spans(
             continue
         if _overlaps_protected(candidate.start, candidate.end, protected, numeric_only=True):
             continue
-        if any(
+        if candidate.source != "honorific_name" and any(
             decision.role is Role.CLINICAL_EPONYM
             and _overlaps(candidate.start, candidate.end, decision.start, decision.end)
             for decision in decisions
@@ -236,7 +236,7 @@ def resolve_spans(
             continue
         if _overlaps_protected(candidate.start, candidate.end, protected, numeric_only=True):
             continue
-        if any(
+        if candidate.source != "honorific_name" and any(
             decision.role is Role.CLINICAL_EPONYM
             and _overlaps(candidate.start, candidate.end, decision.start, decision.end)
             for decision in decisions

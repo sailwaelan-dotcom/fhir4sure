@@ -407,10 +407,11 @@ def detect_structured_spans(
             or raw.startswith("(")
         ):
             continue
-        if len(digits) == 10 and validate_nhs(match.group(0)):
-            continue
-        if validate_niss(match.group(0)) or validate_nir(match.group(0)):
-            continue
+        if "/" not in raw and "(" not in raw and not raw.startswith("+"):
+            if len(digits) == 10 and validate_nhs(match.group(0)):
+                continue
+            if validate_niss(match.group(0)) or validate_nir(match.group(0)):
+                continue
         candidates.append(_candidate(match, Kind.PHONE.value, "phone", 0.9))
 
     for match in _US_PHONE_RE.finditer(text):
