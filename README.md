@@ -132,12 +132,20 @@ fhir4sure gate --dataset datasets/degraded_gate_smoke.json --json # BLOCK_DEPLOY
 
 ---
 
-## Scope Boundaries & Deployment Prerequisites
+## Scope, Boundaries & Reusable Value
 
-FHIR 4sure is a **Reference Architecture & RUO Privacy Proxy**. Before any real-world clinical deployment, integrators must provide:
-- **Perimeter Security**: an upstream API Gateway handling AuthN/AuthZ (mTLS/OAuth2), rate limiting, and network egress controls.
-- **Regulatory & Legal Compliance**: under **GDPR Art. 4(5) & Art. 9**, reversible pseudonymization remains personal health data while keys exist; HDS/compliant hosting, a DPA/SCC (or BAA) with any external model provider, and a DPIA/AIPD are mandatory.
-- **Clinical Corpus Validation**: enable the Python SDK extra `.[ner]` (`FHIR4SURE_NER_BACKEND=spacy`) and benchmark on a representative, annotated local hospital corpus before clinical rollout (`NullNerDetector` only covers deterministic rules, checksums, and anchored metadata).
+FHIR 4sure (`v0.3.0`, MIT · RUO) is a **frozen Reference Architecture & Policy-as-Code Evaluation Harness**, not a drop-in hospital production product.
+
+### What This Repository Does — and Does Not — Replace
+- **Not a turnkey hospital appliance**: Assumes structured HL7 FHIR R4B or UTF-8 clinical text. It provides no HL7v2/MLLP or PDF/OCR ingestion pipeline, no hospital-corpus NER benchmark comparable to domain-trained pipelines (e.g., AP-HP `EDS-NLP`), and no commercial DPA, SLA, or contractual liability transfer.
+- **What the `30/30` CI Release Gate proves (and does not prove)**: Proves deterministic non-regression on adversarial eponym collisions, anti-reverse-inference (`[PATIENT_1]` is never reused on ambiguous spans), clinical integrity guards (`TA 12/8`, `Apgar 9/10`, `1900 kcal/j`), hidden FHIR R4B vectors, and AEAD roundtrips under `NullNerDetector`. It does **not** prove clinical recall/precision on noisy real hospital discharge summaries (production free prose requires `.[ner]` benchmarked on an annotated local corpus), nor does it eliminate theoretical rare-disease singling-out across combined clinical trajectories (see [Residual Risks Register](docs/GOVERNANCE.md#3-residual-risks-register)).
+- **No legal shortcut under GDPR Art. 4(5) & Art. 9**: Reversible pseudonymization remains special-category health data while decryption keys exist. It is a data-minimization and defense-in-depth control, **not** an exemption from an upstream API Gateway (AuthN/AuthZ, mTLS, rate limiting, egress controls), HDS/compliant hosting, an Art. 28 DPA / SCC (or BAA), an Art. 35 DPIA/AIPD, or sovereign/zero-retention LLM residency.
+
+### Where the Reusable Engineering Value Lives
+Rather than deploying this FastAPI service standalone in front of an EHR, the patterns built to be lifted into real HealthTech stacks are:
+1. **3-state span collision arbiter** (`PII` / `CLINICAL_EPONYM` / `AMBIGUOUS`) with fail-closed anti-reverse-inference (`src/fhir4sure/resolver.py`).
+2. **Stateless AES-256-GCM AEAD `sealed_context` + keyed date-shift** (`src/fhir4sure/crypto.py`) avoiding persistent PII token vaults.
+3. **Clinical-integrity & FHIR R4B hidden-vector Policy-as-Code harness** (`src/fhir4sure/eval/`, `datasets/synthetic_cases.json`), reusable as a deterministic defense-in-depth layer alongside corpus-trained NER (`EDS-NLP`, `Presidio`, cloud DLP) or sovereign zero-retention LLM endpoints.
 
 ---
 
