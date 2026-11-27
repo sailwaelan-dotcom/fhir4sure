@@ -56,7 +56,7 @@ No database, Redis, disk cache, or persistent mapping is used. A per-request map
 | :--- | :--- | :--- | :--- |
 | `profile` | `eu_gdpr_minimization` | yes (named) | `eu_gdpr_minimization` (default, ADR-0008) or `strict_safe_harbor` (US/HIPAA compat). |
 | `purpose` | `clinical_summarization` | yes (enum) | Declared purpose (`clinical_summarization`, `clinical_coding`, `research_ruo`). |
-| `strict_safe_harbor` | `true` | no (`Literal[True]`) | Non-relaxable core (direct IDs, hidden vectors, clinical guard, kind-only logs). |
+| `enforce_core_invariants` | `true` | no (`Literal[True]`) | Non-relaxable core (direct IDs, hidden vectors, clinical guard, kind-only logs). |
 | `ambiguity_mode` | `BLOCK_CONFLICT` | yes | `BLOCK_CONFLICT` or `MASK_AMBIGUOUS`. |
 | `mask_practitioner` | `true` | yes | Quasi-identifier tier (non-relaxable under `research_ruo`). |
 | `mask_organization` | `true` | yes | Quasi-identifier tier (non-relaxable under `research_ruo`). |
@@ -68,7 +68,7 @@ No database, Redis, disk cache, or persistent mapping is used. A per-request map
 | `policy_version` | `2026.11.2` | versioned | Provenance field. |
 | `gate` | see §10 | versioned | Six blocking thresholds. |
 
-The non-relaxable core (direct identifiers, hidden FHIR vectors, Safe Harbor age cap, kind-only logging) cannot be disabled by callers.
+The non-relaxable core (direct identifiers, hidden FHIR vectors, clinical integrity guard, kind-only logging) cannot be disabled by callers.
 
 ---
 
@@ -176,7 +176,7 @@ No local clinical NLP extraction into `Condition` or `MedicationRequest` is perf
 - `DocumentReference.content[].attachment.data` and any `Attachment` with textual `contentType`: Base64 decode → UTF-8 decode → scrub → re-encode.
 - `Patient.name`, `Address`, `ContactPoint`, `Identifier`, and date fields are handled structurally before the generic string walk.
 - `Patient`, `Practitioner`, `Organization`, and `Location` resource `id` values and `Reference.reference` targets (e.g., `Patient/patient-1`) are coherently remapped to opaque IDs when masked under policy.
-- `Patient.birthDate`: omitted in `eu_gdpr_minimization` and restored losslessly on `rehydrate()` (or shifted / capped to `1900-01-01` above 89 under `strict_safe_harbor`).
+- `Patient.birthDate`, `RelatedPerson.birthDate`, `Practitioner.birthDate`: omitted when masked under `eu_gdpr_minimization` and restored losslessly on `rehydrate()` (or shifted / capped to `1900-01-01` above 89 under `strict_safe_harbor`).
 
 Structural keys (`resourceType`, `reference`, `system`, `code`, `url`, `contentType`, `status`, etc.) are never rewritten.
 
@@ -234,7 +234,7 @@ Every request emits a zero-PII manifest:
   "purpose": "clinical_summarization",
   "lexicon_version": "1.0.0",
   "lexicon_sha256": "<64 hex chars>",
-  "engine_version": "0.2.0",
+  "engine_version": "0.3.0",
   "ner_backend": "null",
   "decision": "pseudonymized",
   "block_code": null,

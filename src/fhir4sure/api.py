@@ -26,7 +26,7 @@ from prometheus_client import (
     Histogram,
     generate_latest,
 )
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from fhir4sure import __version__
 from fhir4sure.crypto import KeyRing, SealedContextError
@@ -81,6 +81,15 @@ class PseudonymizeRequest(BaseModel):
         return self
 
     def policy(self, base: PrivacyPolicy) -> PrivacyPolicy:
+        if base.purpose is ProcessingPurpose.RESEARCH_RUO:
+            if self.purpose is not None and self.purpose is not ProcessingPurpose.RESEARCH_RUO:
+                raise Fhir4SureError(BlockCode.BLOCK_POLICY_VIOLATION, ErrorKind.INVALID_REQUEST)
+            if (
+                self.mask_practitioner is False
+                or self.mask_organization is False
+                or self.mask_location is False
+            ):
+                raise Fhir4SureError(BlockCode.BLOCK_POLICY_VIOLATION, ErrorKind.INVALID_REQUEST)
         updates: dict[str, Any] = {}
         if self.profile is not None:
             updates["profile"] = self.profile
@@ -94,7 +103,14 @@ class PseudonymizeRequest(BaseModel):
             updates["mask_organization"] = self.mask_organization
         if self.mask_location is not None:
             updates["mask_location"] = self.mask_location
-        return PrivacyPolicy(**{**base.model_dump(), **updates}) if updates else base
+        if not updates:
+            return base
+        try:
+            return PrivacyPolicy(**{**base.model_dump(), **updates})
+        except ValidationError as exc:
+            raise Fhir4SureError(
+                BlockCode.BLOCK_POLICY_VIOLATION, ErrorKind.INVALID_REQUEST
+            ) from exc
 
 
 class ForwardRequest(PseudonymizeRequest):

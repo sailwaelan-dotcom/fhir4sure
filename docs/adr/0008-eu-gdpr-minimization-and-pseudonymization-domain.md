@@ -30,9 +30,9 @@ For European healthcare environments (Belgium, France, EU), that US-centric defa
    - `strict_safe_harbor` remains available as an explicit named profile (`SAFE_HARBOR_POLICY` / `--profile strict_safe_harbor` / `"profile": "strict_safe_harbor"`) for US/HIPAA interoperability.
    - The non-relaxable core (direct identifiers, hidden FHIR vector scrubbing, clinical integrity guard, kind-only logging) remains identical across both profiles.
 
-2. **Lossless `Patient.birthDate` Omission & Clinical Age Brackets**:
-   - **Structured HL7 FHIR R4B (`Patient.birthDate`)**: Under `eu_gdpr_minimization`, `Patient.birthDate` (`0..1` optional in R4B) is **omitted** from the pseudonymized payload sent to external models and **restored losslessly** on `rehydrate()` via AEAD-sealed `structured_restorations`.
-   - **Free prose**: Birth dates (`né le 04/05/1930`, `né en 1930`, `DOB: 1985-03-12`) and explicit ages above `max_exposed_age` (`âgé de 96 ans`, `94-year-old`) are generalized into coarse clinical age-bracket tokens:
+2. **Lossless `birthDate` Omission & Clinical Age Brackets**:
+   - **Structured HL7 FHIR R4B (`Patient.birthDate`, `RelatedPerson.birthDate`, `Practitioner.birthDate`)**: Under `eu_gdpr_minimization`, `birthDate` (`0..1` optional in R4B) is **omitted** from any masked `Patient`, `RelatedPerson`, or `Practitioner` resource sent to external models and **restored losslessly** on `rehydrate()` via AEAD-sealed `structured_restorations`.
+   - **Free prose**: Numeric and textual birth dates (`né le 04/05/1930`, `né le 12 mars 1930`, `born March 12, 1930`, `né en 1930`, `DOB: 1985-03-12`) and explicit patient ages above `max_exposed_age` (`âgé de 96 ans`, `94-year-old`, guarded against family-history clauses like `grand-mère décédée à 94 ans`) are generalized into coarse clinical age-bracket tokens:
      - Pediatric bands: `[AGE_0_1]`, `[AGE_2_5]`, `[AGE_6_11]`, `[AGE_12_17]`
      - Adult decades: `[AGE_18_29]`, `[AGE_30_39]`, `[AGE_40_49]`, `[AGE_50_59]`, `[AGE_60_69]`, `[AGE_70_79]`, `[AGE_80_89]`
      - Elderly cap: `[AGE_90_PLUS]`
@@ -41,6 +41,7 @@ For European healthcare environments (Belgium, France, EU), that US-centric defa
 3. **Declared `purpose` in Policy & Zero-PII Manifest (Art. 5(1)(b)/(c), Art. 30, Art. 89)**:
    - `PrivacyPolicy.purpose` accepts `clinical_summarization` (default), `clinical_coding`, or `research_ruo`.
    - `research_ruo` enforces non-relaxable masking of all quasi-identifiers (`mask_practitioner=True`, `mask_organization=True`, `mask_location=True`) at both policy validation and API request validation (`HTTP 422`).
+   - **Monotonic server floor**: API callers can never downgrade a server configured with `purpose = "research_ruo"` to a weaker purpose or disable quasi-ID masking (rejected with `HTTP 422`). In `v0.3.0`, the universal core flag is named `enforce_core_invariants: Literal[True] = True`.
    - Every runtime manifest and release-gate report emits `"purpose"` alongside `"policy_id"` and `"policy_version"` with zero PII.
 
 4. **EDPB 01/2025 Pseudonymization Domain Invariants**:
@@ -49,7 +50,7 @@ For European healthcare environments (Belgium, France, EU), that US-centric defa
    - **Mandatory non-code prerequisites**: Production European deployment still requires an Art. 6 lawful basis + Art. 9(2) exception, an Art. 28 DPA (*zero retention / no training*), Chapter V safeguards (or EEA/self-hosted model residency), a completed Art. 35 DPIA, Art. 12–14 patient transparency, and Art. 22 human clinical oversight.
 
 5. **EU-First Health Identifier Priority**:
-   - Deterministic checksum layer prioritizes EU identifiers: Belgian `NISS` (mod-97), Belgian `INAMI`/`RIZIV` (11-digit mod-97), French `NIR`/`INS` (mod-97 incl. `2A`/`2B`), French `RPPS` (11-digit `10...` Luhn), context-anchored French `FINESS` (9-digit dept + Luhn), and SEPA `IBAN` (ISO 13616 mod-97).
+   - Deterministic checksum layer prioritizes EU identifiers: Belgian `NISS` (mod-97), context/dashed Belgian `INAMI`/`RIZIV` (11-digit mod-97 & mod-89, mapped to `PRACTITIONER`; mod-83/79 noted as residual), French `NIR`/`INS` (mod-97 incl. `2A`/`2B`), context-anchored French `RPPS` (11-digit `10...` Luhn, mapped to `PRACTITIONER` to avoid false positives on lot/serial numbers), context-anchored French `FINESS` (9-char dept incl. Corsica `2A`/`2B` + Luhn, mapped to `ORGANIZATION`), and SEPA `IBAN` (ISO 13616 mod-97).
    - UK `NHS` and US `SSN` remain active as secondary defensive detectors for bilingual/cross-border clinical notes.
 
 ## Considered Options
@@ -72,8 +73,8 @@ For European healthcare environments (Belgium, France, EU), that US-centric defa
 - Closes Belgian/French provider & facility ID gaps (`INAMI`, `RPPS`, `FINESS`) and records declared `purpose` in every zero-PII audit manifest.
 
 ### Negative & Trade-offs
-- External LLMs receive coarse age brackets (`[AGE_40_49]`, `[AGE_90_PLUS]`) instead of exact birth dates; clinical prompts requiring exact neonatal age in days must keep pediatric context in structured text outside `birthDate`.
-- Context-free 9-digit numbers in prose are not blindly treated as `FINESS` (requires `FINESS` label context) so 9-digit Belgian landlines (`02/764.11.11`) are never misclassified.
+- External LLMs receive coarse age brackets (`[AGE_40_49]`, `[AGE_90_PLUS]`) instead of exact birth dates; prose `[AGE_*]` generalizations are intentionally irreversible (unlike lossless structured FHIR `birthDate` restoration). Clinical prompts requiring exact neonatal age in days must keep pediatric context in structured text outside `birthDate`.
+- Context-free 9-digit (`FINESS`) and 11-digit (`RPPS` / unformatted `INAMI`) numbers in prose require label context (or canonical `X-XXXXX-XX-XXX` format for `INAMI`) so 9-digit Belgian landlines (`02/764.11.11`) and 11-digit vaccine lot numbers (`10001234565`) are never misclassified.
 
 ### Residual Risks
 - In lightweight CI/default mode (`NullNerDetector`), unanchored third-party names in free prose still require `.[ner]` (`SpacyNerDetector`) or complete metadata anchoring (`H-01`).

@@ -1,10 +1,11 @@
 """Privacy policy profiles and release-gate thresholds.
 
 The policy is deliberately small and immutable: the non-relaxable core
-(direct identifiers, hidden FHIR vectors, kind-only logging, Safe Harbor age
-cap) is encoded in :class:`PrivacyPolicy` and cannot be disabled by callers.
-Only the quasi-identifier tier and the ambiguous-collision mode are exposed as
-versioned policy knobs, as required by ADR-0006.
+(direct identifiers, hidden FHIR vectors, clinical integrity guard, kind-only
+logging) is encoded in :class:`PrivacyPolicy` via ``enforce_core_invariants``
+and cannot be disabled by callers. Only the profile, purpose, quasi-identifier
+tier, and ambiguous-collision mode are exposed as versioned policy knobs, as
+required by ADR-0006 and ADR-0008.
 """
 
 from __future__ import annotations
@@ -77,8 +78,8 @@ class GatePolicy(BaseModel):
 class PrivacyPolicy(BaseModel):
     """Versioned privacy policy.
 
-    ``strict_safe_harbor`` is a ``Literal[True]`` on purpose: the core masking
-    guarantees (direct identifiers, hidden FHIR vectors, clinical guard,
+    ``enforce_core_invariants`` is a ``Literal[True]`` on purpose: the core
+    masking guarantees (direct identifiers, hidden FHIR vectors, clinical guard,
     kind-only logging) are not policy-adjustable. ``profile`` selects between
     the EU GDPR data minimization default (``eu_gdpr_minimization``, ADR-0008)
     and the US Safe Harbor compatibility profile (``strict_safe_harbor``,
@@ -89,7 +90,7 @@ class PrivacyPolicy(BaseModel):
 
     profile: PolicyProfile = PolicyProfile.EU_GDPR_MINIMIZATION
     purpose: ProcessingPurpose = ProcessingPurpose.CLINICAL_SUMMARIZATION
-    strict_safe_harbor: Literal[True] = True
+    enforce_core_invariants: Literal[True] = True
     ambiguity_mode: AmbiguityMode = AmbiguityMode.BLOCK_CONFLICT
     mask_practitioner: bool = True
     mask_organization: bool = True

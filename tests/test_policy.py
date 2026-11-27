@@ -24,9 +24,9 @@ def test_default_policy_is_eu_gdpr_minimization() -> None:
     assert SAFE_HARBOR_POLICY.age_strategy == "safe_harbor"
 
 
-def test_strict_safe_harbor_cannot_be_disabled() -> None:
+def test_core_invariants_cannot_be_disabled() -> None:
     with pytest.raises(ValidationError):
-        PrivacyPolicy(strict_safe_harbor=False)
+        PrivacyPolicy(enforce_core_invariants=False)
 
 
 def test_research_ruo_requires_all_quasi_identifiers_masked() -> None:

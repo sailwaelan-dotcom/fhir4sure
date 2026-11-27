@@ -794,7 +794,7 @@ def test_eu_age_brackets_purpose_manifest_and_eu_health_ids(lexicon, keyring) ->
         keyring=keyring,
     )
     assert eu_ids.outcome == "pseudonymized"
-    assert eu_ids.text == "INAMI [NATIONAL_ID_1], RPPS [NATIONAL_ID_2], FINESS [NATIONAL_ID_3]."
+    assert eu_ids.text == "INAMI [PRACTITIONER_1], RPPS [PRACTITIONER_2], FINESS [ORGANIZATION_1]."
     restored = rehydrate(eu_ids.sealed_context or "", text=eu_ids.text, keyring=keyring)
     assert restored.text == "INAMI 1-12345-78-001, RPPS 10001234565, FINESS 750100018."
 
@@ -878,3 +878,132 @@ def test_unanchored_honorific_eponym_lookahead_and_slashed_fr_phone(lexicon, key
     )
     assert r6.outcome == "pseudonymized"
     assert r6.text == "Glasgow Coma Scale 14/15, Bristol stool scale 6, Wilson's disease."
+
+
+def test_adr0008_hardening_monotonic_api_textual_bdates_and_eu_id_precision(
+    lexicon, keyring
+) -> None:
+    from fhir4sure.policy import ProcessingPurpose
+
+    # 1. Server with mask_location=False + request purpose=research_ruo -> 422 (never 500)
+    app_no_loc = create_app(
+        policy=PrivacyPolicy(mask_location=False),
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    client_no_loc = TestClient(app_no_loc, raise_server_exceptions=False)
+    r_422 = client_no_loc.post(
+        "/v1/pseudonymize", json={"text": "TA 12/8.", "purpose": "research_ruo"}
+    )
+    assert r_422.status_code == 422
+    assert r_422.json()["error"]["code"] == "BLOCK_POLICY_VIOLATION"
+
+    # 2. Server locked in research_ruo rejects caller downgrade -> 422
+    app_ruo = create_app(
+        policy=PrivacyPolicy(purpose=ProcessingPurpose.RESEARCH_RUO),
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    client_ruo = TestClient(app_ruo, raise_server_exceptions=False)
+    r_downgrade = client_ruo.post(
+        "/v1/pseudonymize",
+        json={
+            "text": "Vu par Dr House au CHU Saint-Luc.",
+            "purpose": "clinical_summarization",
+            "mask_practitioner": False,
+        },
+    )
+    assert r_downgrade.status_code == 422
+    assert r_downgrade.json()["error"]["code"] == "BLOCK_POLICY_VIOLATION"
+
+    # 3. Textual birth dates > 89 under eu_gdpr_minimization
+    r_txt_bdate = pseudonymize(
+        text="Patient né le 12 mars 1930, born March 12, 1930.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+        delta_days=30,
+    )
+    assert r_txt_bdate.outcome == "pseudonymized"
+    assert r_txt_bdate.text == "Patient [AGE_90_PLUS], [AGE_90_PLUS]."
+    assert "1930" not in r_txt_bdate.text
+
+    # 4. Patient, RelatedPerson, Practitioner birthDate omitted & restored losslessly
+    bundle = {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+            {
+                "resource": {
+                    "resourceType": "Patient",
+                    "id": "p1",
+                    "name": [{"given": ["Jean"], "family": "Dupont"}],
+                    "birthDate": "1930-05-04",
+                }
+            },
+            {
+                "resource": {
+                    "resourceType": "RelatedPerson",
+                    "id": "rp1",
+                    "patient": {"reference": "Patient/p1"},
+                    "name": [{"given": ["Marie"], "family": "Martin"}],
+                    "birthDate": "1932-05-04",
+                }
+            },
+            {
+                "resource": {
+                    "resourceType": "Practitioner",
+                    "id": "pr1",
+                    "name": [{"family": "House"}],
+                    "birthDate": "1930-01-02",
+                }
+            },
+        ],
+    }
+    r_fhir = pseudonymize(payload=bundle, lexicon=lexicon, keyring=keyring)
+    assert r_fhir.outcome == "pseudonymized"
+    assert r_fhir.payload is not None
+    for entry in r_fhir.payload["entry"]:
+        assert "birthDate" not in entry["resource"]
+    restored_fhir = rehydrate(
+        r_fhir.sealed_context or "",
+        payload=r_fhir.payload,
+        keyring=keyring,
+    )
+    assert restored_fhir.payload is not None
+    assert restored_fhir.payload["entry"][0]["resource"]["birthDate"] == "1930-05-04"
+    assert restored_fhir.payload["entry"][1]["resource"]["birthDate"] == "1932-05-04"
+    assert restored_fhir.payload["entry"][2]["resource"]["birthDate"] == "1930-01-02"
+
+    # 5. Vaccine lot number is not falsely flagged as RPPS
+    r_lot = pseudonymize(
+        text="Lot vaccin 10001234565 administré.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r_lot.text == "Lot vaccin 10001234565 administré."
+
+    # 6. Family-history age is preserved while patient age > 89 is bracketed
+    r_fam_age = pseudonymize(
+        text="Antécédent : grand-mère décédée à 94 ans, patient de 95 ans.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r_fam_age.text == "Antécédent : grand-mère décédée à 94 ans, patient [AGE_90_PLUS]."
+
+    # 7. EU provider/facility IDs respect mask_practitioner / mask_organization
+    r_flags = pseudonymize(
+        text="INAMI 1-12345-62-001, RPPS 10001234565, FINESS 2A0000014, NISS 85.03.12-000.88.",
+        policy=PrivacyPolicy(mask_practitioner=False, mask_organization=False),
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r_flags.text is not None
+    assert "1-12345-62-001" in r_flags.text
+    assert "10001234565" in r_flags.text
+    assert "2A0000014" in r_flags.text
+    assert "85.03.12-000.88" not in r_flags.text
+    assert "[NATIONAL_ID_1]" in r_flags.text

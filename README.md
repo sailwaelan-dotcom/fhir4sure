@@ -54,7 +54,7 @@ flowchart TD
   - Runtime proxy: `policy`, 4-layer detectors, 3-state resolver, AEAD crypto, HL7 FHIR R4B processor, Python SDK, FastAPI API, kind-only ops.
   - Deterministic evaluation: span-aware PII audit, six blocking metrics, `PASS` / `BLOCK_DEPLOY` release gate.
   - Bilingual synthetic dataset: 30 adversarial FR/BE + EN cases.
-  - 177 automated tests, including zero-PII-in-logs, crypto adversarial, FHIR hidden-vector, and gate degradation tests.
+  - 182 automated tests, including zero-PII-in-logs, crypto adversarial, FHIR hidden-vector, and gate degradation tests.
 - **Documentation**:
   - Complete ADR suite: [`docs/adr/README.md`](docs/adr/README.md) (`ADR-0001` through `ADR-0008`)
   - Technical specification: [`docs/SPEC.md`](docs/SPEC.md)
@@ -113,8 +113,8 @@ export FHIR4SURE_AEAD_REVOKED_KIDS="2026-10"
 Build the non-root container:
 
 ```bash
-docker build -t fhir4sure:0.2.0 .
-docker run --rm -p 8000:8000 -e FHIR4SURE_ENV=dev fhir4sure:0.2.0
+docker build -t fhir4sure:0.3.0 .
+docker run --rm -p 8000:8000 -e FHIR4SURE_ENV=dev fhir4sure:0.3.0
 # Outside dev, pass -e FHIR4SURE_AEAD_KEYS='{"2026-11":"<base64-32-byte-key>"}'
 ```
 

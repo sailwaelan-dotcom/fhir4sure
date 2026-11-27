@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fhir4sure"
-version = "0.2.0"
+version = "0.3.0"
 description = "HL7 FHIR R4B pseudonymization and eponym-safe privacy proxy with a Policy-as-Code CI release gate."
 readme = "README.md"
 license = { file = "LICENSE" }

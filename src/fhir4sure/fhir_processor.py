@@ -318,7 +318,8 @@ class FhirScrubber:
         result: dict[str, Any] = {}
         for key, item in value.items():
             if (
-                current_type == "Patient"
+                current_type in {"Patient", "RelatedPerson", "Practitioner"}
+                and self._should_mask_resource(str(current_type))
                 and key == "birthDate"
                 and isinstance(item, str)
                 and self.policy.omit_fhir_birth_date
