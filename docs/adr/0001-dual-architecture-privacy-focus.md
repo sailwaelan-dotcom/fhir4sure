@@ -17,7 +17,7 @@ Keeping legacy clinical-scribe grading mixed into the same repository creates se
 1. **Product clarity**: One coherent mission — outbound/roundtrip HL7 FHIR R4B privacy mediation with clinical eponym safety.
 2. **Production safety**: Zero silent regressions in PII detection, eponym preservation, collision handling, or clinical integrity across releases.
 3. **Clinical AI safety without scope creep**: Protect clinical meaning *under pseudonymization* (ratios, scores, dosages, negations) without re-implementing a full clinical-scribe NLP grader.
-4. **Portfolio & engineering rigor**: Clean separation between runtime mediation (`proxy`, `api`) and deterministic verification (`eval`, `gate`).
+4. **Engineering rigor**: Clean separation between runtime mediation (`proxy`, `api`) and deterministic verification (`eval`, `gate`).
 
 ## Decision Outcome
 
