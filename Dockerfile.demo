@@ -1,0 +1,77 @@
+# syntax=docker/dockerfile:1
+#
+# Interactive RUO Playground container with local FR/EN spaCy NER pre-baked
+# at build time (zero runtime model downloads; 100% local prior to egress).
+#
+# Build & deploy to Google Cloud Run (europe-west1, service fhir4sure-demo):
+#   docker build -f Dockerfile.demo -t europe-west1-docker.pkg.dev/$PROJECT/fhir4sure/demo:latest .
+#   docker push europe-west1-docker.pkg.dev/$PROJECT/fhir4sure/demo:latest
+#   gcloud run deploy fhir4sure-demo \
+#     --image europe-west1-docker.pkg.dev/$PROJECT/fhir4sure/demo:latest \
+#     --region europe-west1 \
+#     --memory 512Mi --cpu 1 --concurrency 20 --timeout 30 \
+#     --allow-unauthenticated
+# Note: `gcloud run deploy --source .` defaults to `Dockerfile` (zero-ML API).
+# Use `docker build -f Dockerfile.demo` or Cloud Build with `-f Dockerfile.demo`.
+
+# ---------------------------------------------------------------------------
+# Build stage: resolve .[ner] wheels and pre-fetch pinned FR/EN spaCy models.
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim AS builder
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
+
+ARG SPACY_MODEL_VERSION=3.8.0
+
+WORKDIR /build
+
+COPY pyproject.toml README.md LICENSE ./
+COPY src ./src
+
+RUN python -m pip install --upgrade pip \
+    && python -m pip wheel --wheel-dir=/wheels ".[ner]" "spacy>=3.8,<3.9" \
+    && python -m pip download --no-deps --dest=/wheels \
+        "https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-${SPACY_MODEL_VERSION}/fr_core_news_sm-${SPACY_MODEL_VERSION}-py3-none-any.whl" \
+        "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-${SPACY_MODEL_VERSION}/en_core_web_sm-${SPACY_MODEL_VERSION}-py3-none-any.whl"
+
+# ---------------------------------------------------------------------------
+# Runtime stage: non-root, preloaded NER-only spaCy (~160 MB RSS), no PII disk.
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim AS runtime
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app \
+    PORT=8080 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    FHIR4SURE_NER_BACKEND=spacy \
+    FHIR4SURE_SPACY_MODEL_FR=fr_core_news_sm \
+    FHIR4SURE_SPACY_MODEL_EN=en_core_web_sm \
+    FHIR4SURE_NER_PRELOAD=1
+
+RUN groupadd --system --gid 10001 fhir4sure \
+    && useradd --system --uid 10001 --gid fhir4sure --no-create-home fhir4sure
+
+COPY --from=builder /wheels /wheels
+RUN python -m pip install --no-cache-dir --no-index --find-links=/wheels /wheels/*.whl \
+    && rm -rf /wheels
+
+WORKDIR /app
+COPY --chown=10001:10001 demo ./demo
+
+USER 10001:10001
+
+# Build-time smoke verification: proves both local models load cleanly as non-root.
+RUN python -c "from demo.app import app; assert app.state.ner.name == 'spacy'; assert app.state.ner.models == {'fr': 'fr_core_news_sm', 'en': 'en_core_web_sm'}"
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8080\")}/healthz', timeout=3)"]
+
+CMD ["sh", "-c", "exec uvicorn demo.app:app --host 0.0.0.0 --port ${PORT:-8080}"]
