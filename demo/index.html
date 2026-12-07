@@ -20,6 +20,9 @@
       --sage-ink: #166534;
       --sage-bg: #F2FBF5;
       --sage-border: #BBF7D0;
+      --amber-ink: #92400E;
+      --amber-bg: #FFFBEB;
+      --amber-border: #FCD34D;
       --font-sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
       --font-mono: 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
     }
@@ -48,7 +51,7 @@
     }
 
     .container {
-      max-width: 1180px;
+      max-width: 1200px;
       margin: 0 auto;
       padding: 24px 20px 44px;
     }
@@ -65,24 +68,39 @@
     }
 
     .brand h1 {
-      margin: 0 0 4px 0;
+      margin: 0 0 6px 0;
       font-size: 28px;
       font-weight: 700;
       letter-spacing: -0.02em;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
-    .version-pill {
+    .version-pill,
+    .stack-pill {
       font-family: var(--font-mono);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
       padding: 3px 9px;
       border-radius: 999px;
       background: var(--surface-muted);
       border: 1px solid var(--border);
       color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .stack-pill.sage {
+      background: var(--sage-bg);
+      border-color: var(--sage-border);
+      color: var(--sage-ink);
+    }
+
+    .stack-pill.amber {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: var(--amber-ink);
     }
 
     .brand p {
@@ -164,7 +182,7 @@
       align-items: start;
     }
 
-    @media (max-width: 900px) {
+    @media (max-width: 920px) {
       .grid { grid-template-columns: minmax(0, 1fr); }
     }
 
@@ -186,6 +204,7 @@
       gap: 10px;
       padding-bottom: 10px;
       border-bottom: 1px solid #EFECE6;
+      flex-wrap: wrap;
     }
 
     .panel-title {
@@ -213,10 +232,41 @@
       gap: 5px;
     }
 
+    .field-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
     .field label {
       font-size: 12px;
       font-weight: 600;
       color: var(--ink-secondary);
+    }
+
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    .btn-ghost {
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 8px;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--ink);
+      color: var(--ink);
     }
 
     select, textarea {
@@ -248,6 +298,7 @@
       flex-wrap: wrap;
       gap: 10px;
       padding-top: 4px;
+      align-items: center;
     }
 
     .btn-primary {
@@ -280,7 +331,7 @@
     }
 
     .btn-secondary:hover:not(:disabled) { background: var(--surface-muted); }
-    .btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .status-badge {
       font-family: var(--font-mono);
@@ -299,6 +350,12 @@
       color: var(--sage-ink);
     }
 
+    .status-badge.amber {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: var(--amber-ink);
+    }
+
     .status-badge.crimson {
       background: var(--crimson-bg);
       border-color: var(--crimson-border);
@@ -315,10 +372,15 @@
       line-height: 1.55;
       white-space: pre-wrap;
       word-break: break-word;
-      min-height: 120px;
+      min-height: 112px;
       max-height: 290px;
       overflow-y: auto;
       color: var(--ink);
+    }
+
+    .output-box.amber {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
     }
 
     .output-box.crimson {
@@ -327,14 +389,62 @@
       color: var(--crimson-ink);
     }
 
+    .notice-box {
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--ink-secondary);
+    }
+
+    .notice-box.amber {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: var(--amber-ink);
+    }
+
+    .notice-box.crimson {
+      background: var(--crimson-bg);
+      border-color: var(--crimson-border);
+      color: var(--crimson-ink);
+    }
+
+    .notice-title {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .manifest-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .manifest-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
     .manifest-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
     }
 
     @media (max-width: 520px) {
-      .manifest-grid { grid-template-columns: repeat(2, 1fr); }
+      .manifest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     .metric-card {
@@ -342,11 +452,22 @@
       border: 1px solid var(--border);
       border-radius: 9px;
       padding: 9px 11px;
+      min-width: 0;
+    }
+
+    .metric-card.amber {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
+
+    .metric-card.sage {
+      background: var(--sage-bg);
+      border-color: var(--sage-border);
     }
 
     .metric-label {
       font-family: var(--font-mono);
-      font-size: 10.5px;
+      font-size: 10px;
       color: var(--ink-muted);
       text-transform: uppercase;
       letter-spacing: 0.04em;
@@ -361,6 +482,128 @@
       word-break: break-word;
     }
 
+    .metric-card.amber .metric-val { color: var(--amber-ink); }
+    .metric-card.sage .metric-val { color: var(--sage-ink); }
+
+    .provenance-block {
+      margin-top: 12px;
+    }
+
+    .provenance-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .count-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+
+    .span-table-wrap {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: auto;
+      max-height: 215px;
+      background: var(--bg);
+    }
+
+    table.span-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      text-align: left;
+    }
+
+    table.span-table th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-muted);
+      color: var(--ink-muted);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    table.span-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #EFECE6;
+      color: var(--ink);
+      vertical-align: middle;
+    }
+
+    table.span-table tr:last-child td { border-bottom: none; }
+
+    table.span-table td.empty-row {
+      text-align: center;
+      color: var(--ink-muted);
+      padding: 12px 8px;
+    }
+
+    .field-chip {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      max-width: 210px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    .field-chip.text-scope {
+      background: #EEF2FF;
+      border: 1px solid #C7D2FE;
+      color: #3730A3;
+      font-weight: 600;
+    }
+
+    .field-chip.meta-scope {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+    }
+
+    .role-pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .role-pill.pii {
+      background: var(--crimson-bg);
+      border: 1px solid var(--crimson-border);
+      color: var(--crimson-ink);
+    }
+
+    .role-pill.eponym {
+      background: var(--sage-bg);
+      border: 1px solid var(--sage-border);
+      color: var(--sage-ink);
+    }
+
+    .role-pill.ambiguous {
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-ink);
+    }
+
     .sealed-pill {
       background: var(--surface-muted);
       border: 1px solid var(--border);
@@ -373,6 +616,24 @@
       justify-content: space-between;
       gap: 10px;
       align-items: center;
+    }
+
+    .sealed-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      font-weight: 700;
+    }
+
+    .scope-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-ink);
     }
 
     .sealed-pill span.val {
@@ -394,6 +655,11 @@
 
     .rehydrate-box.visible { display: flex; }
 
+    .rehydrate-box.crimson {
+      background: var(--crimson-bg);
+      border-color: var(--crimson-border);
+    }
+
     .rehydrate-head {
       font-family: var(--font-mono);
       font-size: 11.5px;
@@ -402,6 +668,8 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
+
+    .rehydrate-box.crimson .rehydrate-head { color: var(--crimson-ink); }
 
     .rehydrate-pre {
       font-family: var(--font-mono);
@@ -425,7 +693,11 @@
   <div class="container">
     <header class="page-header">
       <div class="brand">
-        <h1>FHIR 4sure <span class="version-pill">v0.3.0 · Live Proxy</span></h1>
+        <h1>
+          FHIR 4sure
+          <span id="versionPill" class="version-pill">v0.3.0 · Live Proxy</span>
+          <span id="nerBadge" class="stack-pill" title="Active detection stack">Detection: checking…</span>
+        </h1>
         <p>HL7 FHIR R4B Eponym-Safe Pseudonymization Proxy · GDPR Art. 4(5) · Stateless AES-256-GCM AEAD</p>
       </div>
       <div class="top-links">
@@ -485,18 +757,27 @@
         <div id="rawFields">
           <div class="field" style="margin-bottom:10px;">
             <label for="rawText">Clinical Text (Synthetic)</label>
-            <textarea id="rawText" rows="4"></textarea>
+            <textarea id="rawText" rows="4" placeholder="Enter synthetic clinical note (Ctrl+Enter to run)…"></textarea>
           </div>
           <div class="field">
-            <label for="rawMetadata">Patient Metadata (JSON)</label>
-            <textarea id="rawMetadata" rows="4"></textarea>
+            <div class="field-label-row">
+              <label for="rawMetadata">Patient Metadata (JSON)</label>
+              <button
+                type="button"
+                id="clearMetadataBtn"
+                class="btn-ghost"
+                title="Clear Patient Metadata JSON so stale patient anchors are not applied"
+              >Clear Metadata</button>
+            </div>
+            <span class="field-hint">Layer 1 patient anchors — update or clear when testing a different patient name.</span>
+            <textarea id="rawMetadata" rows="4" placeholder='Optional JSON, e.g. {"patient":{"resourceType":"Patient","name":[{"given":["Jean"],"family":"Cushing"}]}}'></textarea>
           </div>
         </div>
 
         <div id="fhirFields" class="hidden">
           <div class="field">
             <label for="fhirPayload">HL7 FHIR R4B Bundle (JSON)</label>
-            <textarea id="fhirPayload" rows="10"></textarea>
+            <textarea id="fhirPayload" rows="10" placeholder='{"resourceType":"Bundle","type":"collection","entry":[...]}'></textarea>
           </div>
         </div>
 
@@ -515,13 +796,46 @@
 
         <div id="outputBox" class="output-box">Running initial preset...</div>
 
-        <div id="manifestSection">
-          <div class="panel-title" style="margin-bottom:8px;">Zero-PII Provenance Manifest</div>
+        <div id="noticeBox" class="notice-box hidden" role="status" aria-live="polite">
+          <div id="noticeTitle" class="notice-title"></div>
+          <div id="noticeBody"></div>
+        </div>
+
+        <div id="manifestSection" class="hidden">
+          <div class="manifest-head">
+            <span class="panel-title">Zero-PII Provenance Manifest</span>
+            <span id="manifestMeta" class="manifest-meta"></span>
+          </div>
           <div id="manifestGrid" class="manifest-grid"></div>
+
+          <div class="provenance-block">
+            <div class="provenance-head">
+              <span class="panel-title">Span Provenance (Zero-PII)</span>
+              <span id="spanCountPill" class="count-pill">0 spans</span>
+            </div>
+            <div class="span-table-wrap">
+              <table class="span-table">
+                <thead>
+                  <tr>
+                    <th>Field</th>
+                    <th>Role</th>
+                    <th>Kind</th>
+                    <th>Source</th>
+                    <th>Offsets</th>
+                    <th>Conf.</th>
+                  </tr>
+                </thead>
+                <tbody id="spanTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
         <div id="sealedRow" class="sealed-pill hidden">
-          <span style="font-weight:700;flex-shrink:0;">AEAD sealed_context</span>
+          <span class="sealed-label">
+            <span>AEAD sealed_context</span>
+            <span id="sealedScopeTag" class="scope-tag hidden">metadata only</span>
+          </span>
           <span id="sealedValue" class="val"></span>
         </div>
 
@@ -606,6 +920,8 @@
     ];
 
     const els = {
+      versionPill: document.getElementById("versionPill"),
+      nerBadge: document.getElementById("nerBadge"),
       inputMode: document.getElementById("inputMode"),
       language: document.getElementById("language"),
       profile: document.getElementById("profile"),
@@ -614,15 +930,23 @@
       fhirFields: document.getElementById("fhirFields"),
       rawText: document.getElementById("rawText"),
       rawMetadata: document.getElementById("rawMetadata"),
+      clearMetadataBtn: document.getElementById("clearMetadataBtn"),
       fhirPayload: document.getElementById("fhirPayload"),
       presetNote: document.getElementById("presetNote"),
       runBtn: document.getElementById("runBtn"),
       rehydrateBtn: document.getElementById("rehydrateBtn"),
       statusBadge: document.getElementById("statusBadge"),
       outputBox: document.getElementById("outputBox"),
+      noticeBox: document.getElementById("noticeBox"),
+      noticeTitle: document.getElementById("noticeTitle"),
+      noticeBody: document.getElementById("noticeBody"),
       manifestSection: document.getElementById("manifestSection"),
+      manifestMeta: document.getElementById("manifestMeta"),
       manifestGrid: document.getElementById("manifestGrid"),
+      spanCountPill: document.getElementById("spanCountPill"),
+      spanTableBody: document.getElementById("spanTableBody"),
       sealedRow: document.getElementById("sealedRow"),
+      sealedScopeTag: document.getElementById("sealedScopeTag"),
       sealedValue: document.getElementById("sealedValue"),
       rehydrateBox: document.getElementById("rehydrateBox"),
       rehydrateHead: document.getElementById("rehydrateHead"),
@@ -632,11 +956,95 @@
     let lastSealedContext = null;
     let lastOutputText = null;
     let lastOutputPayload = null;
+    let lastCanRehydrate = false;
+    let cachedNerModels = {};
+    let activeController = null;
+    let requestSeq = 0;
 
-    function syncModeVisibility() {
+    function isNerActive(nerBackend) {
+      const normalized = String(nerBackend ?? "null").trim().toLowerCase();
+      return normalized !== "" && normalized !== "null" && normalized !== "none";
+    }
+
+    function updateDetectionBadge(nerBackend, engineVersion, nerModels) {
+      if (engineVersion) {
+        els.versionPill.textContent = `v${engineVersion} · Live Proxy`;
+      }
+      if (nerModels && typeof nerModels === "object" && !Array.isArray(nerModels)) {
+        cachedNerModels = nerModels;
+      }
+      const backend = String(nerBackend ?? "null").trim() || "null";
+      if (isNerActive(backend)) {
+        const modelEntries = Object.entries(cachedNerModels);
+        const modelsSuffix = modelEntries.length
+          ? ` (${modelEntries.map(([lang, mod]) => `${lang}: ${mod}`).join(", ")})`
+          : "";
+        els.nerBadge.textContent = `Anchors + Rules + Local NER (${backend})`;
+        els.nerBadge.className = "stack-pill sage";
+        els.nerBadge.title =
+          `Local NER backend "${backend}"${modelsSuffix} is active alongside Layer 1 anchors, deterministic rules, and the clinical eponym lexicon.`;
+      } else {
+        els.nerBadge.textContent = "Anchors + Rules (NER off)";
+        els.nerBadge.className = "stack-pill amber";
+        els.nerBadge.title =
+          'Layer 4 local NER is off (ner_backend="null"). Unanchored free-text names without honorifics require Patient Metadata (JSON) anchors or a local NER backend.';
+      }
+    }
+
+    async function fetchDemoStatus() {
+      try {
+        const resp = await fetch("/demo/status", { headers: { Accept: "application/json" } });
+        if (!resp.ok) return;
+        const status = await resp.json();
+        updateDetectionBadge(status.ner_backend, status.engine_version, status.ner_models);
+      } catch {
+        // Fallback: detection badge will still sync from /v1/pseudonymize manifest.
+      }
+    }
+
+    function clearActivePreset() {
+      document.querySelectorAll(".preset-btn").forEach((btn) => {
+        btn.classList.remove("active");
+      });
+      els.presetNote.textContent = "Custom input (edited)";
+    }
+
+    function syncModeVisibility({ seedIfEmpty = false } = {}) {
       const isFhir = els.inputMode.value === "fhir";
       els.rawFields.classList.toggle("hidden", isFhir);
       els.fhirFields.classList.toggle("hidden", !isFhir);
+      if (isFhir && seedIfEmpty && !els.fhirPayload.value.trim()) {
+        els.fhirPayload.value = JSON.stringify(PRESETS[3].payload, null, 2);
+      }
+    }
+
+    function showNotice(tone, title, body) {
+      els.noticeBox.className = `notice-box ${tone}`;
+      els.noticeTitle.textContent = title;
+      els.noticeBody.textContent = body;
+    }
+
+    function hideNotice() {
+      els.noticeBox.className = "notice-box hidden";
+      els.noticeTitle.textContent = "";
+      els.noticeBody.textContent = "";
+    }
+
+    function resetOutputArtifacts() {
+      hideNotice();
+      els.manifestSection.classList.add("hidden");
+      els.manifestGrid.replaceChildren();
+      els.spanTableBody.replaceChildren();
+      els.manifestMeta.textContent = "";
+      els.spanCountPill.textContent = "0 spans";
+      els.sealedRow.classList.add("hidden");
+      els.sealedScopeTag.classList.add("hidden");
+      els.sealedValue.textContent = "";
+      els.rehydrateBox.classList.remove("visible", "crimson");
+      els.rehydrateHead.textContent = "Roundtrip Rehydrated Output";
+      els.rehydratePre.textContent = "";
+      els.rehydrateBtn.disabled = true;
+      els.rehydrateBtn.title = "Run Pseudonymize first to mint a reversible context.";
     }
 
     function loadPreset(idx) {
@@ -660,81 +1068,265 @@
       runPseudonymize();
     }
 
-    function formatVal(val) {
-      if (val === null || val === undefined) return "—";
-      if (typeof val === "object") {
-        const entries = Object.entries(val);
-        if (!entries.length) return "0";
-        return entries.map(([k, v]) => `${k}: ${v}`).join(", ");
-      }
-      return String(val);
+    function analyzeManifest(manifest, isRawMode, inputText, outputText) {
+      const spans = Array.isArray(manifest?.spans) ? manifest.spans : [];
+      const effectiveRawMode =
+        manifest?.input_mode === "raw"
+          ? true
+          : manifest?.input_mode === "fhir"
+            ? false
+            : isRawMode;
+      const textSpans = spans.filter((s) => s.field === "raw.text");
+      const metaSpans = spans.filter((s) => s.field !== "raw.text");
+
+      const textPiiSpans =
+        typeof manifest?.text_pii_spans === "number"
+          ? manifest.text_pii_spans
+          : textSpans.filter((s) => s.role === "PII").length;
+      const metaPiiSpans =
+        typeof manifest?.metadata_pii_spans === "number"
+          ? manifest.metadata_pii_spans
+          : metaSpans.filter((s) => s.role === "PII").length;
+      const totalPiiSpans =
+        typeof manifest?.pii_spans === "number"
+          ? manifest.pii_spans
+          : textPiiSpans + metaPiiSpans;
+
+      const textAmbiguousSpans = textSpans.filter((s) => s.role === "AMBIGUOUS").length;
+      const eponymSpans =
+        typeof manifest?.eponym_spans === "number"
+          ? manifest.eponym_spans
+          : spans.filter((s) => s.role === "CLINICAL_EPONYM").length;
+      const ambiguousSpans =
+        typeof manifest?.ambiguous_spans === "number"
+          ? manifest.ambiguous_spans
+          : spans.filter((s) => s.role === "AMBIGUOUS").length;
+      const tokenCount = typeof manifest?.token_count === "number" ? manifest.token_count : 0;
+      const dateShiftCount =
+        typeof manifest?.date_shift_count === "number" ? manifest.date_shift_count : 0;
+      const nerBackend = String(manifest?.ner_backend ?? "null").trim() || "null";
+      const nerActive = isNerActive(nerBackend);
+
+      const textChanged = effectiveRawMode && outputText !== null && outputText !== inputText;
+      const textMasked =
+        effectiveRawMode && (textPiiSpans > 0 || textAmbiguousSpans > 0 || textChanged);
+      const canRehydrate = effectiveRawMode
+        ? textPiiSpans > 0 || (textChanged && dateShiftCount > 0)
+        : tokenCount > 0 || dateShiftCount > 0 || totalPiiSpans > 0;
+
+      return {
+        spans,
+        effectiveRawMode,
+        textPiiSpans,
+        metaPiiSpans,
+        totalPiiSpans,
+        textAmbiguousSpans,
+        eponymSpans,
+        ambiguousSpans,
+        tokenCount,
+        dateShiftCount,
+        nerBackend,
+        nerActive,
+        textChanged,
+        textMasked,
+        canRehydrate,
+      };
     }
 
-    function renderManifest(manifest) {
-      els.manifestGrid.innerHTML = "";
+    function createMetricCard(label, value, tone = "") {
+      const card = document.createElement("div");
+      card.className = tone ? `metric-card ${tone}` : "metric-card";
+      const lbl = document.createElement("div");
+      lbl.className = "metric-label";
+      lbl.textContent = label;
+      const val = document.createElement("div");
+      val.className = "metric-val";
+      val.textContent = String(value);
+      card.appendChild(lbl);
+      card.appendChild(val);
+      return card;
+    }
+
+    function renderSpanTable(spans) {
+      els.spanTableBody.replaceChildren();
+      els.spanCountPill.textContent = `${spans.length} ${spans.length === 1 ? "span" : "spans"}`;
+
+      if (!spans.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 6;
+        td.className = "empty-row";
+        td.textContent = "No spans detected in this request (0 PII, 0 eponyms, 0 ambiguous).";
+        tr.appendChild(td);
+        els.spanTableBody.appendChild(tr);
+        return;
+      }
+
+      for (const span of spans) {
+        const tr = document.createElement("tr");
+
+        const tdField = document.createElement("td");
+        const fieldChip = document.createElement("span");
+        const fieldName = String(span.field ?? "—");
+        fieldChip.className =
+          fieldName === "raw.text" ? "field-chip text-scope" : "field-chip meta-scope";
+        fieldChip.textContent = fieldName;
+        fieldChip.title = fieldName;
+        tdField.appendChild(fieldChip);
+
+        const tdRole = document.createElement("td");
+        const rolePill = document.createElement("span");
+        const roleStr = String(span.role ?? "—");
+        let roleClass = "role-pill";
+        if (roleStr === "PII") roleClass += " pii";
+        else if (roleStr === "CLINICAL_EPONYM") roleClass += " eponym";
+        else if (roleStr === "AMBIGUOUS") roleClass += " ambiguous";
+        rolePill.className = roleClass;
+        rolePill.textContent = roleStr;
+        tdRole.appendChild(rolePill);
+
+        const tdKind = document.createElement("td");
+        tdKind.textContent = String(span.kind ?? "—");
+
+        const tdSource = document.createElement("td");
+        tdSource.textContent = String(span.source ?? "—");
+
+        const tdOffsets = document.createElement("td");
+        const hasOffsets =
+          typeof span.start === "number" && typeof span.end === "number";
+        tdOffsets.textContent = hasOffsets ? `${span.start}–${span.end}` : "—";
+
+        const tdConf = document.createElement("td");
+        tdConf.textContent =
+          typeof span.confidence === "number" ? span.confidence.toFixed(2) : "—";
+
+        tr.appendChild(tdField);
+        tr.appendChild(tdRole);
+        tr.appendChild(tdKind);
+        tr.appendChild(tdSource);
+        tr.appendChild(tdOffsets);
+        tr.appendChild(tdConf);
+        els.spanTableBody.appendChild(tr);
+      }
+    }
+
+    function renderManifest(manifest, stats, isRawMode) {
+      els.manifestGrid.replaceChildren();
       if (!manifest || typeof manifest !== "object") {
         els.manifestSection.classList.add("hidden");
         return;
       }
       els.manifestSection.classList.remove("hidden");
-      const preferredOrder = [
-        "decision",
-        "pii_spans",
-        "eponym_spans",
-        "ambiguous_spans",
-        "token_count",
-        "date_shift_count",
-        "policy_id",
-        "purpose"
-      ];
-      const keys = [
-        ...preferredOrder.filter((k) => k in manifest),
-      ].slice(0, 6);
 
-      for (const k of keys) {
-        const card = document.createElement("div");
-        card.className = "metric-card";
-        const lbl = document.createElement("div");
-        lbl.className = "metric-label";
-        lbl.textContent = k.replace(/_/g, " ");
-        const val = document.createElement("div");
-        val.className = "metric-val";
-        val.textContent = formatVal(manifest[k]);
-        card.appendChild(lbl);
-        card.appendChild(val);
+      const metaParts = [];
+      if (manifest.decision) metaParts.push(`decision: ${manifest.decision}`);
+      if (manifest.policy_id) metaParts.push(`policy: ${manifest.policy_id}`);
+      if (manifest.purpose) metaParts.push(`purpose: ${manifest.purpose}`);
+      if (manifest.lexicon_version) metaParts.push(`lexicon: ${manifest.lexicon_version}`);
+      els.manifestMeta.textContent = metaParts.join(" · ");
+
+      const nerDisplay = stats.nerActive ? stats.nerBackend : `${stats.nerBackend} (off)`;
+      const nerTone = stats.nerActive ? "sage" : "amber";
+
+      const cards = isRawMode
+        ? [
+            createMetricCard(
+              "Text PII Spans",
+              stats.textPiiSpans,
+              stats.textMasked ? "" : "amber"
+            ),
+            createMetricCard(
+              "Metadata PII Spans",
+              stats.metaPiiSpans,
+              !stats.textMasked && stats.metaPiiSpans > 0 ? "amber" : ""
+            ),
+            createMetricCard("Eponym Spans", stats.eponymSpans),
+            createMetricCard("Ambiguous Spans", stats.ambiguousSpans),
+            createMetricCard(
+              "Tokens / Shifts",
+              `${stats.tokenCount} / ${stats.dateShiftCount}`
+            ),
+            createMetricCard("NER Backend", nerDisplay, nerTone),
+          ]
+        : [
+            createMetricCard(
+              "FHIR PII Spans",
+              stats.totalPiiSpans,
+              stats.totalPiiSpans === 0 && stats.dateShiftCount === 0 ? "amber" : ""
+            ),
+            createMetricCard("Eponym Spans", stats.eponymSpans),
+            createMetricCard("Ambiguous Spans", stats.ambiguousSpans),
+            createMetricCard("Token Count", stats.tokenCount),
+            createMetricCard("Date Shifts", stats.dateShiftCount),
+            createMetricCard("NER Backend", nerDisplay, nerTone),
+          ];
+
+      for (const card of cards) {
         els.manifestGrid.appendChild(card);
+      }
+      renderSpanTable(stats.spans);
+    }
+
+    async function parseResponseBody(resp) {
+      const raw = await resp.text();
+      if (!raw) return { okJson: false, data: null, raw: "" };
+      try {
+        return { okJson: true, data: JSON.parse(raw), raw };
+      } catch {
+        return { okJson: false, data: null, raw };
       }
     }
 
     async function runPseudonymize() {
+      if (activeController) {
+        activeController.abort();
+      }
+      const controller = new AbortController();
+      activeController = controller;
+      const seq = ++requestSeq;
+
       els.runBtn.disabled = true;
-      els.rehydrateBtn.disabled = true;
-      els.rehydrateBox.classList.remove("visible");
       lastSealedContext = null;
       lastOutputText = null;
       lastOutputPayload = null;
+      lastCanRehydrate = false;
+      resetOutputArtifacts();
 
-      let body = {
+      const isRawMode = els.inputMode.value === "raw";
+      const inputText = els.rawText.value;
+      const body = {
         language: els.language.value,
         profile: els.profile.value,
         ambiguity_mode: els.ambiguityMode.value,
       };
 
       try {
-        if (els.inputMode.value === "raw") {
-          body.text = els.rawText.value;
+        if (isRawMode) {
+          body.text = inputText;
           const metaRaw = els.rawMetadata.value.trim();
-          if (metaRaw) body.metadata = JSON.parse(metaRaw);
+          if (metaRaw) {
+            const parsedMeta = JSON.parse(metaRaw);
+            if (!parsedMeta || typeof parsedMeta !== "object" || Array.isArray(parsedMeta)) {
+              throw new Error("Patient Metadata must be a JSON object.");
+            }
+            body.metadata = parsedMeta;
+          }
         } else {
-          body.payload = JSON.parse(els.fhirPayload.value);
+          const fhirRaw = els.fhirPayload.value.trim();
+          if (!fhirRaw) {
+            throw new Error("HL7 FHIR R4B payload cannot be empty.");
+          }
+          const parsedPayload = JSON.parse(fhirRaw);
+          if (!parsedPayload || typeof parsedPayload !== "object" || Array.isArray(parsedPayload)) {
+            throw new Error("HL7 FHIR R4B payload must be a JSON object.");
+          }
+          body.payload = parsedPayload;
         }
       } catch (err) {
         els.statusBadge.textContent = "INVALID JSON";
         els.statusBadge.className = "status-badge crimson";
         els.outputBox.className = "output-box crimson";
-        els.outputBox.textContent = `JSON parse error: ${err.message}`;
-        els.manifestSection.classList.add("hidden");
-        els.sealedRow.classList.add("hidden");
+        els.outputBox.textContent = `Input error: ${err.message}`;
         els.runBtn.disabled = false;
         return;
       }
@@ -744,51 +1336,147 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
+          signal: controller.signal,
         });
-        const data = await resp.json();
+        const parsed = await parseResponseBody(resp);
+        if (seq !== requestSeq) return;
 
+        if (!parsed.okJson) {
+          els.statusBadge.textContent = `${resp.status} UPSTREAM ERROR`;
+          els.statusBadge.className = "status-badge crimson";
+          els.outputBox.className = "output-box crimson";
+          const snippet = parsed.raw ? parsed.raw.slice(0, 600) : `Empty response (HTTP ${resp.status}).`;
+          els.outputBox.textContent = snippet;
+          return;
+        }
+
+        const data = parsed.data;
         if (!resp.ok) {
           const code = data?.error?.code || `HTTP_${resp.status}`;
-          const kind = data?.error?.kind || "blocked";
           els.statusBadge.textContent = `${resp.status} ${code}`;
           els.statusBadge.className = "status-badge crimson";
           els.outputBox.className = "output-box crimson";
           els.outputBox.textContent = JSON.stringify(data, null, 2);
-          els.manifestSection.classList.add("hidden");
-          els.sealedRow.classList.add("hidden");
+          if (code === "BLOCK_CONFLICT") {
+            showNotice(
+              "crimson",
+              "Fail-Closed Block (Anti-Reverse-Inference)",
+              "An ambiguous overlap between a patient anchor and a clinical eponym was blocked under BLOCK_CONFLICT so [PATIENT_1] is never leaked by reverse inference. Switch Ambiguity Mode to MASK_AMBIGUOUS to emit [REDACTED_AMBIGUOUS] instead."
+            );
+          } else if (code === "BLOCK_UNSUPPORTED_BINARY") {
+            showNotice(
+              "crimson",
+              "Fail-Closed Block (Binary / External Attachment)",
+              "Binary attachments and external Attachment.url references are rejected fail-closed so uninspected PHI cannot bypass scrubbing."
+            );
+          }
+          return;
+        }
+
+        const outputText =
+          data.text !== null && data.text !== undefined ? data.text : null;
+        if (outputText !== null) {
+          lastOutputText = outputText;
+          els.outputBox.textContent = outputText;
+        } else {
+          lastOutputPayload = data.payload;
+          els.outputBox.textContent = JSON.stringify(data.payload, null, 2);
+        }
+
+        const stats = analyzeManifest(data.manifest, isRawMode, inputText, outputText);
+        const effectiveRaw = stats.effectiveRawMode;
+        updateDetectionBadge(stats.nerBackend, data.manifest?.engine_version);
+        renderManifest(data.manifest, stats, effectiveRaw);
+
+        if (effectiveRaw && !stats.textMasked) {
+          els.statusBadge.textContent = `${resp.status} · NO TEXT PII MASKED`;
+          els.statusBadge.className = "status-badge amber";
+          els.outputBox.className = "output-box amber";
+
+          if (!inputText.trim()) {
+            showNotice(
+              "amber",
+              "Clinical Text Is Empty",
+              stats.metaPiiSpans > 0
+                ? `No clinical text was entered in raw.text. The ${stats.metaPiiSpans} PII span(s) in the manifest come solely from Patient Metadata (JSON).`
+                : "No clinical text was entered in raw.text."
+            );
+          } else if (stats.metaPiiSpans > 0) {
+            const nerHint = stats.nerActive
+              ? `Local NER (${stats.nerBackend}) is active, but no span in raw.text matched Patient Metadata anchors, rules, or NER. If you are testing a different patient, update or clear Patient Metadata (JSON).`
+              : `Local NER is currently off (ner_backend="${stats.nerBackend}"), so unanchored free-text names without an honorific (e.g. M. / Dr. / Mme) are not masked. If you are testing a different patient, update or clear Patient Metadata (JSON) on the left.`;
+            showNotice(
+              "amber",
+              "Output Text Unchanged — 0 PII Spans in Clinical Text",
+              `The ${stats.metaPiiSpans} PII span(s) in the manifest came from Patient Metadata (JSON) (see Span Provenance table below), NOT from Clinical Text (raw.text). ${nerHint}`
+            );
+          } else {
+            const nerHint = stats.nerActive
+              ? `Detection ran with Anchors + Rules + Local NER (${stats.nerBackend}) and found 0 PII spans or date shifts in raw.text.`
+              : `Local NER is currently off (ner_backend="${stats.nerBackend}"). Detection relied on Patient Metadata (JSON) anchors and deterministic rules (honorifics, national IDs, emails, phones, IBAN, addresses).`;
+            showNotice(
+              "amber",
+              "Output Text Unchanged — 0 PII Spans Detected",
+              `No PII spans or date shifts were applied to Clinical Text (raw.text). ${nerHint}`
+            );
+          }
+        } else if (!effectiveRaw && stats.totalPiiSpans === 0 && stats.ambiguousSpans === 0 && stats.dateShiftCount === 0) {
+          els.statusBadge.textContent = `${resp.status} · NO PII MASKED`;
+          els.statusBadge.className = "status-badge amber";
+          els.outputBox.className = "output-box amber";
+          showNotice(
+            "amber",
+            "No PII Spans Detected in FHIR Payload",
+            "0 PII spans and 0 date shifts were recorded across the submitted FHIR R4B resource."
+          );
         } else {
           els.statusBadge.textContent = `${resp.status} PSEUDONYMIZED`;
           els.statusBadge.className = "status-badge sage";
           els.outputBox.className = "output-box";
-          if (data.text !== null && data.text !== undefined) {
-            lastOutputText = data.text;
-            els.outputBox.textContent = data.text;
-          } else {
-            lastOutputPayload = data.payload;
-            els.outputBox.textContent = JSON.stringify(data.payload, null, 2);
-          }
-          renderManifest(data.manifest);
-          if (data.sealed_context) {
-            lastSealedContext = data.sealed_context;
-            els.sealedRow.classList.remove("hidden");
-            els.sealedValue.textContent = data.sealed_context;
-            els.rehydrateBtn.disabled = false;
-          } else {
-            els.sealedRow.classList.add("hidden");
+          if (effectiveRaw && !stats.canRehydrate) {
+            showNotice(
+              "amber",
+              "Irreversible Minimization Only (No Reversible Tokens in Text)",
+              "Clinical Text was modified only by irreversible rules (e.g. GDPR 90+ age brackets or [REDACTED_AMBIGUOUS]), so roundtrip text rehydration is disabled."
+            );
           }
         }
+
+        if (data.sealed_context) {
+          lastSealedContext = data.sealed_context;
+          lastCanRehydrate = stats.canRehydrate;
+          els.sealedRow.classList.remove("hidden");
+          els.sealedValue.textContent = data.sealed_context;
+          const metadataOnlySealed = effectiveRaw && !stats.canRehydrate && stats.metaPiiSpans > 0;
+          els.sealedScopeTag.classList.toggle("hidden", !metadataOnlySealed);
+          if (metadataOnlySealed) {
+            els.sealedScopeTag.textContent = "metadata only · 0 text tokens";
+          }
+          els.rehydrateBtn.disabled = !stats.canRehydrate;
+          els.rehydrateBtn.title = stats.canRehydrate
+            ? "Send pseudonymized output + AEAD sealed_context to /v1/rehydrate"
+            : effectiveRaw
+              ? "Disabled: raw.text contains 0 minted tokens and 0 reversible date shifts to restore."
+              : "Disabled: payload contains 0 minted tokens and 0 reversible date shifts to restore.";
+        }
       } catch (err) {
+        if (err && err.name === "AbortError") return;
+        if (seq !== requestSeq) return;
+        resetOutputArtifacts();
         els.statusBadge.textContent = "NETWORK ERROR";
         els.statusBadge.className = "status-badge crimson";
         els.outputBox.className = "output-box crimson";
         els.outputBox.textContent = String(err);
       } finally {
-        els.runBtn.disabled = false;
+        if (seq === requestSeq) {
+          els.runBtn.disabled = false;
+        }
       }
     }
 
     async function runRehydrate() {
-      if (!lastSealedContext) return;
+      if (!lastSealedContext || !lastCanRehydrate) return;
+      const seq = requestSeq;
       els.rehydrateBtn.disabled = true;
       const body = { sealed_context: lastSealedContext };
       if (lastOutputText !== null) body.text = lastOutputText;
@@ -800,35 +1488,76 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-        const data = await resp.json();
+        const parsed = await parseResponseBody(resp);
+        if (seq !== requestSeq) return;
+
         els.rehydrateBox.classList.add("visible");
-        if (!resp.ok) {
+        if (!parsed.okJson) {
+          els.rehydrateBox.classList.add("crimson");
+          els.rehydrateHead.textContent = `Rehydrate Upstream Error (${resp.status})`;
+          els.rehydratePre.textContent = parsed.raw ? parsed.raw.slice(0, 600) : `HTTP ${resp.status}`;
+        } else if (!resp.ok) {
+          els.rehydrateBox.classList.add("crimson");
           els.rehydrateHead.textContent = `Rehydrate Error (${resp.status})`;
-          els.rehydratePre.textContent = JSON.stringify(data, null, 2);
+          els.rehydratePre.textContent = JSON.stringify(parsed.data, null, 2);
         } else {
+          const data = parsed.data;
+          els.rehydrateBox.classList.remove("crimson");
+          const unknownCount = Array.isArray(data.unknown_placeholders)
+            ? data.unknown_placeholders.length
+            : 0;
+          const unknownPart = unknownCount > 0 ? ` · unknown_placeholders=${unknownCount}` : "";
           els.rehydrateHead.textContent =
-            `Roundtrip Restored · rehydrated_count=${data.rehydrated_count} · date_restored_count=${data.date_restored_count}`;
+            `Roundtrip Restored · rehydrated_count=${data.rehydrated_count} · date_restored_count=${data.date_restored_count}${unknownPart}`;
           els.rehydratePre.textContent =
             data.text !== null && data.text !== undefined
               ? data.text
               : JSON.stringify(data.payload, null, 2);
         }
       } catch (err) {
-        els.rehydrateBox.classList.add("visible");
+        if (seq !== requestSeq) return;
+        els.rehydrateBox.classList.add("visible", "crimson");
         els.rehydrateHead.textContent = "Rehydrate Network Error";
         els.rehydratePre.textContent = String(err);
       } finally {
-        els.rehydrateBtn.disabled = false;
+        if (seq === requestSeq) {
+          els.rehydrateBtn.disabled = !lastCanRehydrate;
+        }
       }
     }
 
     document.querySelectorAll(".preset-btn").forEach((btn) => {
       btn.addEventListener("click", () => loadPreset(Number(btn.dataset.preset)));
     });
-    els.inputMode.addEventListener("change", syncModeVisibility);
+
+    els.inputMode.addEventListener("change", () => {
+      clearActivePreset();
+      syncModeVisibility({ seedIfEmpty: true });
+    });
+
+    [els.language, els.profile, els.ambiguityMode].forEach((selectEl) => {
+      selectEl.addEventListener("change", clearActivePreset);
+    });
+
+    [els.rawText, els.rawMetadata, els.fhirPayload].forEach((textareaEl) => {
+      textareaEl.addEventListener("input", clearActivePreset);
+      textareaEl.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+          event.preventDefault();
+          runPseudonymize();
+        }
+      });
+    });
+
+    els.clearMetadataBtn.addEventListener("click", () => {
+      els.rawMetadata.value = "";
+      clearActivePreset();
+    });
+
     els.runBtn.addEventListener("click", runPseudonymize);
     els.rehydrateBtn.addEventListener("click", runRehydrate);
 
+    fetchDemoStatus();
     loadPreset(0);
   </script>
 </body>
