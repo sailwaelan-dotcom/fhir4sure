@@ -5,6 +5,7 @@
 ![HL7 FHIR R4B](https://img.shields.io/badge/HL7%20FHIR-R4B-E34F26)
 ![GDPR Art. 4(5) · Non-MDR RUO](https://img.shields.io/badge/scope-RUO%20%C2%B7%20Non--MDR-4c566a)
 ![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Cloud_Run_EU_(Belgium)-166534?style=flat&logo=googlecloud&logoColor=white)](https://fhir4sure-demo-rabois5lva-ew.a.run.app)
 
 **HL7 FHIR R4B Pseudonymization & Eponym-Safe Privacy Proxy with Policy-as-Code CI/CD Release Gate (FR / EN)**
 
@@ -29,6 +30,14 @@ When healthcare systems forward clinical notes or HL7 FHIR payloads to external 
 | **Clear collision** (Patient *Jean Cushing*) | `M. Cushing présente un syndrome de Cushing. TA 12/8.` | `M. [PATIENT_1] présente un syndrome de Cushing. TA 12/8.` | Surname masked, clinical eponym & BP ratio preserved |
 | **Ambiguous collision** (Patient *Jean Cushing*) | `Cushing stable à 3 mois.` | HTTP `422 BLOCK_CONFLICT` (or `[REDACTED_AMBIGUOUS] stable à 3 mois.` under `MASK_AMBIGUOUS`) | Never reuses `[PATIENT_1]` → prevents reverse inference |
 | **EU GDPR minimization & clinical integrity** | `Patient né le 04/05/1930, âgé de 96 ans. Apport 1900 kcal/j.` | `Patient [AGE_90_PLUS], [AGE_90_PLUS]. Apport 1900 kcal/j.` (`Patient.birthDate` omitted & restored losslessly) | Explicit `[AGE_*]` brackets + lossless FHIR `birthDate`; never corrupts `1900 kcal/j` |
+
+### Live Interactive Playground (Google Cloud Run · Belgium)
+
+Try all 4 adversarial scenarios (eponym collision, fail-closed `422 BLOCK_CONFLICT`, EU GDPR age 90+ minimization, and HL7 FHIR R4B XHTML bundle scrubbing + AES-256-GCM roundtrip rehydration) directly in your browser — **100% synthetic data only, hosted in `europe-west1` (Belgium)**:
+
+**[Launch Live Playground](https://fhir4sure-demo-rabois5lva-ew.a.run.app)** · **[OpenAPI Swagger `/docs`](https://fhir4sure-demo-rabois5lva-ew.a.run.app/docs)**
+
+![FHIR 4sure Live Playground](docs/assets/demo_playground.png)
 
 ---
 

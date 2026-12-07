@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FHIR 4sure — Interactive RUO Playground</title>
+  <style>
+    :root {
+      --bg: #FAF9F6;
+      --surface: #FFFFFF;
+      --surface-muted: #F4F3EF;
+      --border: #E4E1DA;
+      --border-strong: #D6D3CD;
+      --ink: #18181B;
+      --ink-secondary: #52525B;
+      --ink-muted: #71717A;
+      --crimson-ink: #991B1B;
+      --crimson-bg: #FDF2F2;
+      --crimson-border: #F5C2C2;
+      --sage-ink: #166534;
+      --sage-bg: #F2FBF5;
+      --sage-border: #BBF7D0;
+      --font-sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+      --font-mono: 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .ruo-banner {
+      background: var(--crimson-bg);
+      border-bottom: 1px solid var(--crimson-border);
+      color: var(--crimson-ink);
+      text-align: center;
+      padding: 9px 16px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 44px;
+    }
+
+    header.page-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .brand h1 {
+      margin: 0 0 4px 0;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .version-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+    }
+
+    .brand p {
+      margin: 0;
+      font-size: 14.5px;
+      color: var(--ink-secondary);
+    }
+
+    .top-links {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .link-btn {
+      text-decoration: none;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .link-btn:hover {
+      border-color: var(--ink-secondary);
+      background: var(--surface-muted);
+    }
+
+    .presets-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+      align-items: center;
+    }
+
+    .presets-label {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin-right: 4px;
+    }
+
+    .preset-btn {
+      cursor: pointer;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 14px;
+      transition: all 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    .preset-btn.active {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #EFECE6;
+    }
+
+    .panel-title {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .controls-grid { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    select, textarea {
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      color: var(--ink);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      outline: none;
+    }
+
+    select:focus, textarea:focus {
+      border-color: var(--ink);
+      background: var(--surface);
+    }
+
+    textarea {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      resize: vertical;
+      width: 100%;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .btn-primary {
+      cursor: pointer;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      background: var(--ink);
+      color: #FFFFFF;
+      border: 1px solid var(--ink);
+      border-radius: 9px;
+      padding: 10px 18px;
+      transition: opacity 0.15s ease;
+    }
+
+    .btn-primary:hover { opacity: 0.88; }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-secondary {
+      cursor: pointer;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      padding: 10px 16px;
+      transition: background 0.15s ease;
+    }
+
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-muted); }
+    .btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .status-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--ink-secondary);
+    }
+
+    .status-badge.sage {
+      background: var(--sage-bg);
+      border-color: var(--sage-border);
+      color: var(--sage-ink);
+    }
+
+    .status-badge.crimson {
+      background: var(--crimson-bg);
+      border-color: var(--crimson-border);
+      color: var(--crimson-ink);
+    }
+
+    .output-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 120px;
+      max-height: 290px;
+      overflow-y: auto;
+      color: var(--ink);
+    }
+
+    .output-box.crimson {
+      background: var(--crimson-bg);
+      border-color: var(--crimson-border);
+      color: var(--crimson-ink);
+    }
+
+    .manifest-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 520px) {
+      .manifest-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .metric-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+    }
+
+    .metric-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .sealed-pill {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .sealed-pill span.val {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ink);
+    }
+
+    .rehydrate-box {
+      background: var(--sage-bg);
+      border: 1px solid var(--sage-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rehydrate-box.visible { display: flex; }
+
+    .rehydrate-head {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--sage-ink);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .rehydrate-pre {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="ruo-banner">
+    Research Use Only (RUO — Non-MDR) · 100% Synthetic Data Only · Do NOT enter real patient PHI.
+  </div>
+
+  <div class="container">
+    <header class="page-header">
+      <div class="brand">
+        <h1>FHIR 4sure <span class="version-pill">v0.3.0 · Live Proxy</span></h1>
+        <p>HL7 FHIR R4B Eponym-Safe Pseudonymization Proxy · GDPR Art. 4(5) · Stateless AES-256-GCM AEAD</p>
+      </div>
+      <div class="top-links">
+        <a class="link-btn" href="https://github.com/sailwaelan-dotcom/fhir4sure" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+        <a class="link-btn" href="/docs" target="_blank" rel="noopener noreferrer">Swagger /docs</a>
+      </div>
+    </header>
+
+    <div class="presets-bar">
+      <span class="presets-label">Adversarial Presets</span>
+      <button type="button" class="preset-btn active" data-preset="0">1. Eponym Collision (M. Cushing)</button>
+      <button type="button" class="preset-btn" data-preset="1">2. Ambiguous → HTTP 422</button>
+      <button type="button" class="preset-btn" data-preset="2">3. EU GDPR Age 90+ &amp; NISS</button>
+      <button type="button" class="preset-btn" data-preset="3">4. HL7 FHIR R4B Bundle (XHTML)</button>
+    </div>
+
+    <div class="grid">
+      <!-- INPUT PANEL -->
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Input &amp; Policy Controls</span>
+          <span id="presetNote" style="font-size:12px;color:var(--ink-muted);">Eponym-safe collision arbiter</span>
+        </div>
+
+        <div class="controls-grid">
+          <div class="field">
+            <label for="inputMode">Input Mode</label>
+            <select id="inputMode">
+              <option value="raw">Raw Text + Metadata</option>
+              <option value="fhir">HL7 FHIR R4B Bundle</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="language">Language</label>
+            <select id="language">
+              <option value="fr">fr (FR / BE)</option>
+              <option value="en">en (EN)</option>
+              <option value="auto">auto</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="profile">Privacy Profile</label>
+            <select id="profile">
+              <option value="eu_gdpr_minimization">eu_gdpr_minimization</option>
+              <option value="strict_safe_harbor">strict_safe_harbor</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ambiguityMode">Ambiguity Mode</label>
+            <select id="ambiguityMode">
+              <option value="BLOCK_CONFLICT">BLOCK_CONFLICT (HTTP 422)</option>
+              <option value="MASK_AMBIGUOUS">MASK_AMBIGUOUS ([REDACTED_AMBIGUOUS])</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="rawFields">
+          <div class="field" style="margin-bottom:10px;">
+            <label for="rawText">Clinical Text (Synthetic)</label>
+            <textarea id="rawText" rows="4"></textarea>
+          </div>
+          <div class="field">
+            <label for="rawMetadata">Patient Metadata (JSON)</label>
+            <textarea id="rawMetadata" rows="4"></textarea>
+          </div>
+        </div>
+
+        <div id="fhirFields" class="hidden">
+          <div class="field">
+            <label for="fhirPayload">HL7 FHIR R4B Bundle (JSON)</label>
+            <textarea id="fhirPayload" rows="10"></textarea>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="runBtn" class="btn-primary">Pseudonymize</button>
+          <button type="button" id="rehydrateBtn" class="btn-secondary" disabled>Test Roundtrip Rehydrate</button>
+        </div>
+      </section>
+
+      <!-- OUTPUT PANEL -->
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Proxy Output &amp; Provenance</span>
+          <span id="statusBadge" class="status-badge">READY</span>
+        </div>
+
+        <div id="outputBox" class="output-box">Running initial preset...</div>
+
+        <div id="manifestSection">
+          <div class="panel-title" style="margin-bottom:8px;">Zero-PII Provenance Manifest</div>
+          <div id="manifestGrid" class="manifest-grid"></div>
+        </div>
+
+        <div id="sealedRow" class="sealed-pill hidden">
+          <span style="font-weight:700;flex-shrink:0;">AEAD sealed_context</span>
+          <span id="sealedValue" class="val"></span>
+        </div>
+
+        <div id="rehydrateBox" class="rehydrate-box">
+          <div id="rehydrateHead" class="rehydrate-head">Roundtrip Rehydrated Output</div>
+          <pre id="rehydratePre" class="rehydrate-pre"></pre>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = [
+      {
+        note: "Eponym-safe collision arbiter",
+        mode: "raw",
+        language: "fr",
+        profile: "eu_gdpr_minimization",
+        ambiguity: "BLOCK_CONFLICT",
+        text: "Jean Cushing vu en consultation par Dr. House.\nM. Cushing présente un syndrome de Cushing. TA 12/8, Score de Glasgow 14/15.",
+        metadata: {
+          patient: { resourceType: "Patient", name: [{ given: ["Jean"], family: "Cushing" }] }
+        }
+      },
+      {
+        note: "Fail-closed HTTP 422 prevents reverse inference",
+        mode: "raw",
+        language: "fr",
+        profile: "eu_gdpr_minimization",
+        ambiguity: "BLOCK_CONFLICT",
+        text: "Cushing stable à 3 mois.",
+        metadata: {
+          patient: { resourceType: "Patient", name: [{ given: ["Jean"], family: "Cushing" }] }
+        }
+      },
+      {
+        note: "GDPR Art. 4(5) age bracket & Belgian NISS checksum",
+        mode: "raw",
+        language: "fr",
+        profile: "eu_gdpr_minimization",
+        ambiguity: "BLOCK_CONFLICT",
+        text: "Patient né le 04/05/1930, âgé de 96 ans. Apport 1900 kcal/j. NISS 85.03.12-000.88.",
+        metadata: {
+          patient: { resourceType: "Patient", name: [{ given: ["Marie"], family: "Dupont" }], birthDate: "1930-05-04" }
+        }
+      },
+      {
+        note: "HL7 FHIR R4B Bundle: XHTML text.div + birthDate",
+        mode: "fhir",
+        language: "fr",
+        profile: "eu_gdpr_minimization",
+        ambiguity: "BLOCK_CONFLICT",
+        payload: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            {
+              resource: {
+                resourceType: "Patient",
+                id: "p1",
+                name: [{ given: ["Jean"], family: "Cushing" }],
+                birthDate: "1932-05-04",
+                identifier: [{ system: "https://www.ibz.rrn.fgov.be", value: "85.03.12-000.88" }]
+              }
+            },
+            {
+              resource: {
+                resourceType: "Observation",
+                id: "o1",
+                status: "final",
+                code: { text: "Clinical note" },
+                subject: { reference: "Patient/p1" },
+                text: {
+                  status: "generated",
+                  div: '<div xmlns="http://www.w3.org/1999/xhtml">Patient Jean Cushing, NISS 85.03.12-000.88, TA 12/8, syndrome de Cushing.</div>'
+                }
+              }
+            }
+          ]
+        }
+      }
+    ];
+
+    const els = {
+      inputMode: document.getElementById("inputMode"),
+      language: document.getElementById("language"),
+      profile: document.getElementById("profile"),
+      ambiguityMode: document.getElementById("ambiguityMode"),
+      rawFields: document.getElementById("rawFields"),
+      fhirFields: document.getElementById("fhirFields"),
+      rawText: document.getElementById("rawText"),
+      rawMetadata: document.getElementById("rawMetadata"),
+      fhirPayload: document.getElementById("fhirPayload"),
+      presetNote: document.getElementById("presetNote"),
+      runBtn: document.getElementById("runBtn"),
+      rehydrateBtn: document.getElementById("rehydrateBtn"),
+      statusBadge: document.getElementById("statusBadge"),
+      outputBox: document.getElementById("outputBox"),
+      manifestSection: document.getElementById("manifestSection"),
+      manifestGrid: document.getElementById("manifestGrid"),
+      sealedRow: document.getElementById("sealedRow"),
+      sealedValue: document.getElementById("sealedValue"),
+      rehydrateBox: document.getElementById("rehydrateBox"),
+      rehydrateHead: document.getElementById("rehydrateHead"),
+      rehydratePre: document.getElementById("rehydratePre"),
+    };
+
+    let lastSealedContext = null;
+    let lastOutputText = null;
+    let lastOutputPayload = null;
+
+    function syncModeVisibility() {
+      const isFhir = els.inputMode.value === "fhir";
+      els.rawFields.classList.toggle("hidden", isFhir);
+      els.fhirFields.classList.toggle("hidden", !isFhir);
+    }
+
+    function loadPreset(idx) {
+      const p = PRESETS[idx];
+      document.querySelectorAll(".preset-btn").forEach((b, i) => {
+        b.classList.toggle("active", i === idx);
+      });
+      els.presetNote.textContent = p.note;
+      els.inputMode.value = p.mode;
+      els.language.value = p.language;
+      els.profile.value = p.profile;
+      els.ambiguityMode.value = p.ambiguity;
+      syncModeVisibility();
+
+      if (p.mode === "raw") {
+        els.rawText.value = p.text;
+        els.rawMetadata.value = JSON.stringify(p.metadata, null, 2);
+      } else {
+        els.fhirPayload.value = JSON.stringify(p.payload, null, 2);
+      }
+      runPseudonymize();
+    }
+
+    function formatVal(val) {
+      if (val === null || val === undefined) return "—";
+      if (typeof val === "object") {
+        const entries = Object.entries(val);
+        if (!entries.length) return "0";
+        return entries.map(([k, v]) => `${k}: ${v}`).join(", ");
+      }
+      return String(val);
+    }
+
+    function renderManifest(manifest) {
+      els.manifestGrid.innerHTML = "";
+      if (!manifest || typeof manifest !== "object") {
+        els.manifestSection.classList.add("hidden");
+        return;
+      }
+      els.manifestSection.classList.remove("hidden");
+      const preferredOrder = [
+        "decision",
+        "pii_spans",
+        "eponym_spans",
+        "ambiguous_spans",
+        "token_count",
+        "date_shift_count",
+        "policy_id",
+        "purpose"
+      ];
+      const keys = [
+        ...preferredOrder.filter((k) => k in manifest),
+      ].slice(0, 6);
+
+      for (const k of keys) {
+        const card = document.createElement("div");
+        card.className = "metric-card";
+        const lbl = document.createElement("div");
+        lbl.className = "metric-label";
+        lbl.textContent = k.replace(/_/g, " ");
+        const val = document.createElement("div");
+        val.className = "metric-val";
+        val.textContent = formatVal(manifest[k]);
+        card.appendChild(lbl);
+        card.appendChild(val);
+        els.manifestGrid.appendChild(card);
+      }
+    }
+
+    async function runPseudonymize() {
+      els.runBtn.disabled = true;
+      els.rehydrateBtn.disabled = true;
+      els.rehydrateBox.classList.remove("visible");
+      lastSealedContext = null;
+      lastOutputText = null;
+      lastOutputPayload = null;
+
+      let body = {
+        language: els.language.value,
+        profile: els.profile.value,
+        ambiguity_mode: els.ambiguityMode.value,
+      };
+
+      try {
+        if (els.inputMode.value === "raw") {
+          body.text = els.rawText.value;
+          const metaRaw = els.rawMetadata.value.trim();
+          if (metaRaw) body.metadata = JSON.parse(metaRaw);
+        } else {
+          body.payload = JSON.parse(els.fhirPayload.value);
+        }
+      } catch (err) {
+        els.statusBadge.textContent = "INVALID JSON";
+        els.statusBadge.className = "status-badge crimson";
+        els.outputBox.className = "output-box crimson";
+        els.outputBox.textContent = `JSON parse error: ${err.message}`;
+        els.manifestSection.classList.add("hidden");
+        els.sealedRow.classList.add("hidden");
+        els.runBtn.disabled = false;
+        return;
+      }
+
+      try {
+        const resp = await fetch("/v1/pseudonymize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await resp.json();
+
+        if (!resp.ok) {
+          const code = data?.error?.code || `HTTP_${resp.status}`;
+          const kind = data?.error?.kind || "blocked";
+          els.statusBadge.textContent = `${resp.status} ${code}`;
+          els.statusBadge.className = "status-badge crimson";
+          els.outputBox.className = "output-box crimson";
+          els.outputBox.textContent = JSON.stringify(data, null, 2);
+          els.manifestSection.classList.add("hidden");
+          els.sealedRow.classList.add("hidden");
+        } else {
+          els.statusBadge.textContent = `${resp.status} PSEUDONYMIZED`;
+          els.statusBadge.className = "status-badge sage";
+          els.outputBox.className = "output-box";
+          if (data.text !== null && data.text !== undefined) {
+            lastOutputText = data.text;
+            els.outputBox.textContent = data.text;
+          } else {
+            lastOutputPayload = data.payload;
+            els.outputBox.textContent = JSON.stringify(data.payload, null, 2);
+          }
+          renderManifest(data.manifest);
+          if (data.sealed_context) {
+            lastSealedContext = data.sealed_context;
+            els.sealedRow.classList.remove("hidden");
+            els.sealedValue.textContent = data.sealed_context;
+            els.rehydrateBtn.disabled = false;
+          } else {
+            els.sealedRow.classList.add("hidden");
+          }
+        }
+      } catch (err) {
+        els.statusBadge.textContent = "NETWORK ERROR";
+        els.statusBadge.className = "status-badge crimson";
+        els.outputBox.className = "output-box crimson";
+        els.outputBox.textContent = String(err);
+      } finally {
+        els.runBtn.disabled = false;
+      }
+    }
+
+    async function runRehydrate() {
+      if (!lastSealedContext) return;
+      els.rehydrateBtn.disabled = true;
+      const body = { sealed_context: lastSealedContext };
+      if (lastOutputText !== null) body.text = lastOutputText;
+      if (lastOutputPayload !== null) body.payload = lastOutputPayload;
+
+      try {
+        const resp = await fetch("/v1/rehydrate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await resp.json();
+        els.rehydrateBox.classList.add("visible");
+        if (!resp.ok) {
+          els.rehydrateHead.textContent = `Rehydrate Error (${resp.status})`;
+          els.rehydratePre.textContent = JSON.stringify(data, null, 2);
+        } else {
+          els.rehydrateHead.textContent =
+            `Roundtrip Restored · rehydrated_count=${data.rehydrated_count} · date_restored_count=${data.date_restored_count}`;
+          els.rehydratePre.textContent =
+            data.text !== null && data.text !== undefined
+              ? data.text
+              : JSON.stringify(data.payload, null, 2);
+        }
+      } catch (err) {
+        els.rehydrateBox.classList.add("visible");
+        els.rehydrateHead.textContent = "Rehydrate Network Error";
+        els.rehydratePre.textContent = String(err);
+      } finally {
+        els.rehydrateBtn.disabled = false;
+      }
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => loadPreset(Number(btn.dataset.preset)));
+    });
+    els.inputMode.addEventListener("change", syncModeVisibility);
+    els.runBtn.addEventListener("click", runPseudonymize);
+    els.rehydrateBtn.addEventListener("click", runRehydrate);
+
+    loadPreset(0);
+  </script>
+</body>
+</html>
