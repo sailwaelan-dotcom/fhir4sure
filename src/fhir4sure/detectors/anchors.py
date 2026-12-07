@@ -16,15 +16,49 @@ from fhir4sure.detectors.base import Kind
 from fhir4sure.lexicon.loader import fold, fold_with_offsets
 
 _HONORIFIC_RE = re.compile(
-    r"(?:^|[^\w])(?:(?-i:M\.|MM\.)|(?i:Mme\.?|Mmes\.?|Mlle\.?|Dr\.?|Dre\.?|Pr\.?|"
-    r"Mr\.?|Mrs\.?|Ms\.?|Doctor|Professor|Patient|Patiente))\s+$",
+    r"(?:^|[^\w])(?:(?-i:M\.|MM\.|Mr|Ms|Mrs|Pr|Prof)|"
+    r"(?i:Mme\.?|Mmes\.?|Mlle\.?|Dr\.?|Dre\.?|Pr\.|Prof\.|Mr\.|Mrs\.|(?-i:Ms\.|MS\.)|"
+    r"Monsieur|Madame|Mademoiselle|Docteur|Professeur|Doctor|Professor|Mister))"
+    r"[ \t]+(?:(?i:de[ \t]+la|de[ \t]+l['’]|van[ \t]+der|van[ \t]+den|"
+    r"de|du|des|van|von|d['’])[ \t]*)?$",
 )
+_PATIENT_PREFIX_RE = re.compile(r"(?:^|[^\w])(?i:Patiente?)(?P<sep>[ \t]*:[ \t]*|[ \t]+)$")
 _RESIDENCY_RE = re.compile(
-    r"(?:habite|réside|reside|vit|vive|domicilié|domicilie|based|lives?)\s+"
-    r"(?:à|a|au|en|in)\s+$",
+    r"(?:habite|habitant|réside|reside|résidant|residant|vit|vive|"
+    r"domicilié(?:e)?s?|domicilie(?:e)?s?|originaire|venant|based|lives?)\s+"
+    r"(?:à|a|au|aux|en|de|d['’]|in)\s+$",
     re.IGNORECASE,
 )
 _TOKEN_RE = re.compile(r"[a-z]+")
+_STRING_NAME_SKIP_PARTS = frozenset(
+    {
+        "de",
+        "du",
+        "des",
+        "la",
+        "le",
+        "les",
+        "van",
+        "von",
+        "der",
+        "den",
+        "dr",
+        "dre",
+        "pr",
+        "prof",
+        "mme",
+        "mlle",
+        "mr",
+        "mrs",
+        "ms",
+        "monsieur",
+        "madame",
+        "docteur",
+        "professeur",
+        "doctor",
+        "professor",
+    }
+)
 
 _ROLE_KEYS: dict[str, str] = {
     "patient": Kind.PATIENT.value,
@@ -98,6 +132,28 @@ def _add_name(
     )
 
 
+def _add_string_person_name(
+    anchors: list[Anchor],
+    value: str,
+    kind: str,
+    source: str,
+    entity_key: str | None = None,
+) -> None:
+    cleaned = " ".join(value.split())
+    if len(cleaned) < 3:
+        return
+    item_key = entity_key or f"{source}:{fold(cleaned)}"
+    tokens = cleaned.split()
+    if len(tokens) > 1:
+        _add_name(anchors, cleaned, kind, f"{source}:full", entity_key=item_key)
+        for token in tokens:
+            stripped = token.strip(",.;:")
+            if len(stripped) >= 3 and fold(stripped) not in _STRING_NAME_SKIP_PARTS:
+                _add_name(anchors, stripped, kind, f"{source}:part", entity_key=item_key)
+    else:
+        _add_name(anchors, cleaned, kind, source, entity_key=item_key)
+
+
 def _extract_human_names(
     anchors: list[Anchor],
     names: Any,
@@ -107,8 +163,7 @@ def _extract_human_names(
 ) -> None:
     for idx, human_name in enumerate(_as_list(names)):
         if isinstance(human_name, str):
-            item_key = entity_key or f"{source}:{fold(human_name)}"
-            _add_name(anchors, human_name, kind, source, entity_key=item_key)
+            _add_string_person_name(anchors, human_name, kind, source, entity_key=entity_key)
             continue
         if not isinstance(human_name, dict):
             continue
@@ -132,6 +187,20 @@ def _extract_human_names(
                     " ".join([*given, family]),
                     kind,
                     f"{source}:full",
+                    entity_key=item_key,
+                )
+                _add_name(
+                    anchors,
+                    " ".join([family, *given]),
+                    kind,
+                    f"{source}:full",
+                    entity_key=item_key,
+                )
+                _add_name(
+                    anchors,
+                    f"{family}, {' '.join(given)}",
+                    kind,
+                    f"{source}:full_comma",
                     entity_key=item_key,
                 )
             _add_name(anchors, family, kind, f"{source}:family", entity_key=item_key)
@@ -233,13 +302,22 @@ def extract_anchors(metadata: dict[str, Any] | None) -> list[Anchor]:
     if not metadata:
         return []
     anchors: list[Anchor] = []
+    direct_type = metadata.get("resourceType")
+    if isinstance(direct_type, str) and direct_type in {
+        "Patient",
+        "Practitioner",
+        "RelatedPerson",
+        "Organization",
+        "Location",
+    }:
+        _extract_resource(anchors, metadata, direct_type)
     for key, value in metadata.items():
         kind = _ROLE_KEYS.get(key)
         if kind is None:
             continue
         if isinstance(value, str):
-            if key in {"city", "address"}:
-                _add_name(anchors, value, kind, key)
+            if kind in {Kind.PATIENT.value, Kind.PRACTITIONER.value}:
+                _add_string_person_name(anchors, value, kind, key)
             else:
                 _add_name(anchors, value, kind, key)
             continue
@@ -248,7 +326,10 @@ def extract_anchors(metadata: dict[str, Any] | None) -> list[Anchor]:
             continue
         for item in _as_list(value):
             if isinstance(item, str):
-                _add_name(anchors, item, kind, key)
+                if kind in {Kind.PATIENT.value, Kind.PRACTITIONER.value}:
+                    _add_string_person_name(anchors, item, kind, key)
+                else:
+                    _add_name(anchors, item, kind, key)
             elif isinstance(item, dict):
                 _extract_resource(anchors, item, key.capitalize())
 
@@ -296,6 +377,7 @@ def _levenshtein(left: str, right: str, limit: int) -> int:
 
 
 def _fuzzy_occurrences(
+    text: str,
     folded_text: str,
     offset_map: list[tuple[int, int]],
     anchors: list[Anchor],
@@ -318,12 +400,15 @@ def _fuzzy_occurrences(
         token = match.group(0)
         if len(token) < 6:
             continue
+        orig_start, orig_end = _orig_span(offset_map, match.start(), match.end())
+        starts_upper = orig_start < len(text) and text[orig_start].isupper()
         for (anchor_folded, _kind), anchor in by_key.items():
             if token[0] != anchor_folded[0]:
                 continue
             limit = 2 if len(anchor_folded) >= 9 else 1
             if _levenshtein(token, anchor_folded, limit) <= limit:
-                orig_start, orig_end = _orig_span(offset_map, match.start(), match.end())
+                if not starts_upper and not _pii_syntax(text, orig_start, orig_end, anchor):
+                    continue
                 occurrences.append((orig_start, orig_end, anchor))
     return occurrences
 
@@ -353,7 +438,7 @@ def find_anchor_occurrences(text: str, anchors: list[Anchor]) -> list[AnchorOccu
                     pii_syntax=_pii_syntax(text, start, end, anchor),
                 )
             )
-    for start, end, anchor in _fuzzy_occurrences(folded_text, offset_map, anchors):
+    for start, end, anchor in _fuzzy_occurrences(text, folded_text, offset_map, anchors):
         found.append(
             AnchorOccurrence(
                 start=start,
@@ -379,8 +464,15 @@ def _pii_syntax(text: str, start: int, end: int, anchor: Anchor) -> bool:
         return True
     if anchor.is_full_name:
         return True
-    before = text[max(0, start - 24) : start]
+    before = text[max(0, start - 32) : start]
     if _HONORIFIC_RE.search(before):
+        return True
+    patient_match = _PATIENT_PREFIX_RE.search(before)
+    if (
+        patient_match is not None
+        and anchor.kind == Kind.PATIENT.value
+        and (":" in patient_match.group("sep") or (start < len(text) and text[start].isupper()))
+    ):
         return True
     if anchor.kind == Kind.LOCATION.value:
         return bool(_RESIDENCY_RE.search(before))

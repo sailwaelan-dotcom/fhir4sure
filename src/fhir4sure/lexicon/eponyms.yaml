@@ -35,6 +35,14 @@ defaults:
       - "triade de"
       - "phénotype de"
       - "phenotype de"
+      - "thyroïdite de"
+      - "thyroidite de"
+      - "lymphome de"
+      - "phénomène de"
+      - "phenomene de"
+      - "néphropathie de"
+      - "nephropathie de"
+      - "paralysie de"
     sign_maneuver:
       - "signe de"
       - "signe d'"
@@ -137,6 +145,7 @@ entries:
     category: scale_score
     ambiguity_risk: medium
     variants: [Fitzpatrick]
+    numeric_argument: true
     roman_argument: true
     fr_triggers: ["phototype de", "type de"]
   - canonical: Glasgow

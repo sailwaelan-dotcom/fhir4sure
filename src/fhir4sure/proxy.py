@@ -139,6 +139,7 @@ def _manifest(
     session: PseudonymizationSession,
     ner_backend: str,
     decision: str,
+    input_mode: str = "raw",
     block_code: BlockCode | None = None,
     block_kind: ErrorKind | None = None,
 ) -> dict[str, Any]:
@@ -156,6 +157,15 @@ def _manifest(
                     "confidence": round(span.confidence, 3),
                 }
             )
+    pii_only = [span for span in spans if span["role"] == "PII"]
+    if input_mode == "raw":
+        text_pii_spans = sum(1 for span in pii_only if span["field"] == "raw.text")
+        metadata_pii_spans = len(pii_only) - text_pii_spans
+    else:
+        metadata_pii_spans = sum(
+            1 for span in pii_only if str(span["source"]).startswith(("structured_", "gdpr_"))
+        )
+        text_pii_spans = len(pii_only) - metadata_pii_spans
     return {
         "request_id": request_id,
         "timestamp_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -166,6 +176,7 @@ def _manifest(
         "lexicon_sha256": lexicon.sha256,
         "engine_version": _ENGINE_VERSION,
         "ner_backend": ner_backend,
+        "input_mode": input_mode,
         "decision": decision,
         "block_code": block_code.value if block_code else None,
         "block_kind": block_kind.value if block_kind else None,
@@ -174,7 +185,9 @@ def _manifest(
         "date_shift_count": len(session.date_shifts),
         "ambiguous_spans": sum(1 for span in spans if span["role"] == "AMBIGUOUS"),
         "eponym_spans": sum(1 for span in spans if span["role"] == "CLINICAL_EPONYM"),
-        "pii_spans": sum(1 for span in spans if span["role"] == "PII"),
+        "pii_spans": len(pii_only),
+        "text_pii_spans": text_pii_spans,
+        "metadata_pii_spans": metadata_pii_spans,
         "spans": spans,
     }
 
@@ -210,6 +223,7 @@ def pseudonymize(
     session = PseudonymizationSession(request_id, policy, delta_days, delta_secret=delta_secret)
     processor = FhirProcessor(lexicon, policy, language, ner)
     ner_backend = getattr(ner, "name", "null")
+    input_mode = "fhir" if payload is not None else "raw"
     try:
         if seal:
             keyring.key_for(keyring.active_kid)
@@ -227,6 +241,7 @@ def pseudonymize(
             session=session,
             ner_backend=ner_backend,
             decision="pseudonymized",
+            input_mode=input_mode,
         )
         log_event(
             _LOGGER,
@@ -253,6 +268,7 @@ def pseudonymize(
             session=session,
             ner_backend=ner_backend,
             decision="blocked",
+            input_mode=input_mode,
             block_code=exc.code,
             block_kind=exc.kind,
         )

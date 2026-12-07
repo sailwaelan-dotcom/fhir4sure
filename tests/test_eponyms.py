@@ -84,3 +84,45 @@ def test_is_eponym_surface(lexicon) -> None:
     assert is_eponym_surface("Takutsubo", lexicon)
     assert is_eponym_surface("Cushing", lexicon)
     assert not is_eponym_surface("NotAnEponym", lexicon)
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "surface"),
+    [
+        ("maladie d’Alzheimer", "fr", "Alzheimer"),
+        ("score d’Apgar normal", "fr", "Apgar"),
+        ("syndromes de Cushing", "fr", "Cushing"),
+        ("thyroïdite de Hashimoto", "fr", "Hashimoto"),
+        ("lymphome de Hodgkin", "fr", "Hodgkin"),
+        ("phénomène de Raynaud", "fr", "Raynaud"),
+        ("Glasgow à 14/15", "fr", "Glasgow"),
+        ("Fitzpatrick 4", "fr", "Fitzpatrick"),
+        ("history of Parkinson's", "en", "Parkinson"),
+    ],
+)
+def test_extended_clinical_triggers_apostrophes_and_arguments(
+    text: str, language: str, surface: str, lexicon
+) -> None:
+    hits = detect_eponyms(text, lexicon, language)
+    matched = [hit for hit in hits if fold(hit.matched_variant) == fold(surface)]
+    assert matched
+    assert matched[0].clinical_context
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "surface"),
+    [
+        ("M. Bristol 3 enfants", "fr", "Bristol"),
+        ("M. Fitzpatrick a consulté", "fr", "Fitzpatrick"),
+        ("Dr. Fitzpatrick I saw yesterday", "en", "Fitzpatrick"),
+        ("Fitzpatrick I evaluated today", "en", "Fitzpatrick"),
+        ("Wilson's wife called", "en", "Wilson"),
+    ],
+)
+def test_personal_contexts_are_not_misclassified_as_clinical_eponyms(
+    text: str, language: str, surface: str, lexicon
+) -> None:
+    hits = detect_eponyms(text, lexicon, language)
+    matched = [hit for hit in hits if fold(hit.matched_variant) == fold(surface)]
+    assert matched
+    assert not matched[0].clinical_context

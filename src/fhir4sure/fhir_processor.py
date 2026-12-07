@@ -102,26 +102,41 @@ _DATE_KEYS = {
 _SENSITIVE_ID_TYPES = frozenset(
     {"Patient", "RelatedPerson", "Practitioner", "Organization", "Location"}
 )
-_OPAQUE_ID_TYPES = frozenset(
+_REFERENCE_RE = re.compile(r"^(?:https?://[^/\s]+(?:/[^/\s]+)*/)?([A-Z][A-Za-z]+)/([^\s/?#]+)$")
+_XHTML_BLOCK_TAGS = frozenset(
     {
-        "Patient",
-        "RelatedPerson",
-        "Practitioner",
-        "Organization",
-        "Location",
-        "Observation",
-        "Condition",
-        "DocumentReference",
-        "DiagnosticReport",
-        "Encounter",
-        "AllergyIntolerance",
-        "MedicationRequest",
-        "Procedure",
+        "p",
+        "div",
+        "br",
+        "li",
+        "ul",
+        "ol",
+        "tr",
+        "td",
+        "th",
+        "table",
+        "thead",
+        "tbody",
+        "tfoot",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "hr",
+        "dt",
+        "dd",
+        "dl",
+        "blockquote",
+        "pre",
+        "section",
+        "article",
+        "header",
+        "footer",
+        "nav",
+        "aside",
     }
-)
-_REFERENCE_RE = re.compile(
-    r"^(?:https?://[^/\s]+(?:/[^/\s]+)*/)?"
-    r"(Patient|RelatedPerson|Practitioner|Organization|Location|Observation|Condition|DocumentReference|DiagnosticReport|Encounter|AllergyIntolerance|MedicationRequest|Procedure)/([^\s/?#]+)$"
 )
 
 _HUMAN_NAME_KEYS = {"family", "given", "prefix", "suffix", "text"}
@@ -204,17 +219,25 @@ class _XhtmlScrubber(HTMLParser):
         self._scrub_text = scrub_text
         self.tokens: list[tuple[str, str]] = []
 
+    def _scrub_attr(self, name: str, value: str) -> str:
+        lower = name.lower()
+        if lower in {"title", "alt", "aria-label"} or lower.startswith("data-"):
+            return self._scrub_text(value)
+        if lower == "href" and value.strip().lower().startswith(("mailto:", "tel:")):
+            return self._scrub_text(value)
+        return value
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         rendered = [f"<{tag}"]
         for name, value in attrs:
             if value is None:
                 rendered.append(f" {name}")
             else:
-                if name.lower() in {"title", "alt"} or name.lower().startswith("data-"):
-                    value = self._scrub_text(value)
+                value = self._scrub_attr(name, value)
                 rendered.append(f' {name}="{html.escape(value, quote=True)}"')
         rendered.append(">")
-        self.tokens.append(("tag", "".join(rendered)))
+        kind = "block" if tag.lower() in _XHTML_BLOCK_TAGS else "tag"
+        self.tokens.append((kind, "".join(rendered)))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         rendered = [f"<{tag}"]
@@ -222,14 +245,15 @@ class _XhtmlScrubber(HTMLParser):
             if value is None:
                 rendered.append(f" {name}")
             else:
-                if name.lower() in {"title", "alt"} or name.lower().startswith("data-"):
-                    value = self._scrub_text(value)
+                value = self._scrub_attr(name, value)
                 rendered.append(f' {name}="{html.escape(value, quote=True)}"')
         rendered.append("/>")
-        self.tokens.append(("tag", "".join(rendered)))
+        kind = "block" if tag.lower() in _XHTML_BLOCK_TAGS else "tag"
+        self.tokens.append((kind, "".join(rendered)))
 
     def handle_endtag(self, tag: str) -> None:
-        self.tokens.append(("tag", f"</{tag}>"))
+        kind = "block" if tag.lower() in _XHTML_BLOCK_TAGS else "tag"
+        self.tokens.append((kind, f"</{tag}>"))
 
     def handle_data(self, data: str) -> None:
         if data:
@@ -257,6 +281,7 @@ class FhirScrubber:
         self.session = session
         self.policy = policy
         self.language = language
+        self._contained_id_stack: list[dict[str, str]] = []
 
     def scrub_resource(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self._walk(
@@ -315,39 +340,57 @@ class FhirScrubber:
             return result
 
         current_type = value.get("resourceType", resource_type)
-        result: dict[str, Any] = {}
-        for key, item in value.items():
-            if (
-                current_type in {"Patient", "RelatedPerson", "Practitioner"}
-                and self._should_mask_resource(str(current_type))
-                and key == "birthDate"
-                and isinstance(item, str)
-                and self.policy.omit_fhir_birth_date
-            ):
-                decision = SpanDecision(
-                    start=0,
-                    end=len(item),
-                    role=Role.PII,
-                    kind=Kind.DATE.value,
-                    value=item,
-                    source="gdpr_birthdate_omission",
-                    confidence=1.0,
-                    replacement="",
-                    out_start=0,
-                    out_end=0,
-                )
-                self.session.add_field_audit(f"{path}.birthDate", item, "", [decision])
-                self.session.structured_restorations.setdefault(f"{path}.__omitted__", {})[
-                    "birthDate"
-                ] = item
-                continue
-            result[key] = self._walk(item, f"{path}.{key}", key, str(current_type))
-        return result
+        contained_map: dict[str, str] | None = None
+        if isinstance(value.get("contained"), list):
+            contained_map = {}
+            for item in value["contained"]:
+                if isinstance(item, dict):
+                    c_type = str(item.get("resourceType", ""))
+                    c_id = item.get("id")
+                    if isinstance(c_id, str) and c_id:
+                        contained_map[c_id] = (
+                            self.session.fhir_id_for(c_type, c_id)
+                            if self._should_remap_id(c_type)
+                            else c_id
+                        )
+            self._contained_id_stack.append(contained_map)
+        try:
+            result: dict[str, Any] = {}
+            for key, item in value.items():
+                if (
+                    current_type in {"Patient", "RelatedPerson", "Practitioner"}
+                    and self._should_mask_resource(str(current_type))
+                    and key == "birthDate"
+                    and isinstance(item, str)
+                    and self.policy.omit_fhir_birth_date
+                ):
+                    decision = SpanDecision(
+                        start=0,
+                        end=len(item),
+                        role=Role.PII,
+                        kind=Kind.DATE.value,
+                        value=item,
+                        source="gdpr_birthdate_omission",
+                        confidence=1.0,
+                        replacement="",
+                        out_start=0,
+                        out_end=0,
+                    )
+                    self.session.add_field_audit(f"{path}.birthDate", item, "", [decision])
+                    self.session.structured_restorations.setdefault(f"{path}.__omitted__", {})[
+                        "birthDate"
+                    ] = item
+                    continue
+                result[key] = self._walk(item, f"{path}.{key}", key, str(current_type))
+            return result
+        finally:
+            if contained_map is not None:
+                self._contained_id_stack.pop()
 
     def _should_mask_resource(self, resource_type: str) -> bool:
         if resource_type in {"Patient", "RelatedPerson"}:
             return True
-        if resource_type == "Practitioner":
+        if resource_type in {"Practitioner", "PractitionerRole"}:
             return self.policy.mask_practitioner
         if resource_type == "Organization":
             return self.policy.mask_organization
@@ -356,9 +399,15 @@ class FhirScrubber:
         return False
 
     def _should_remap_id(self, resource_type: str) -> bool:
-        if resource_type in _SENSITIVE_ID_TYPES:
+        if resource_type in _SENSITIVE_ID_TYPES or resource_type == "PractitionerRole":
             return self._should_mask_resource(resource_type)
-        return resource_type in _OPAQUE_ID_TYPES
+        return bool(resource_type)
+
+    def _lookup_contained_id(self, frag: str) -> str | None:
+        for mapping in reversed(self._contained_id_stack):
+            if frag in mapping:
+                return mapping[frag]
+        return None
 
     def _walk_string(
         self, value: str, path: str, parent_key: str | None, resource_type: str
@@ -375,7 +424,21 @@ class FhirScrubber:
                 return f"urn:fhir4sure:Entry:{self.session.fhir_id_for('Entry', stripped)}"
             return value
         if parent_key == "reference":
-            match = _REFERENCE_RE.match(value.strip())
+            stripped = value.strip()
+            if stripped.startswith("#") and len(stripped) > 1:
+                frag = stripped[1:]
+                mapped = self._lookup_contained_id(frag)
+                if mapped is not None:
+                    return f"#{mapped}"
+                return f"#{self.session.fhir_id_for('Contained', frag)}"
+            match = _REFERENCE_RE.match(stripped)
+            if match and self._should_remap_id(match.group(1)):
+                ref_type, ref_id = match.group(1), match.group(2)
+                return f"{ref_type}/{self.session.fhir_id_for(ref_type, ref_id)}"
+            return value
+        if parent_key == "url" and path.endswith(".request.url"):
+            stripped = value.strip()
+            match = _REFERENCE_RE.match(stripped)
             if match and self._should_remap_id(match.group(1)):
                 ref_type, ref_id = match.group(1), match.group(2)
                 return f"{ref_type}/{self.session.fhir_id_for(ref_type, ref_id)}"
@@ -444,9 +507,10 @@ class FhirScrubber:
         if any(k.startswith("value") for k in value) or "extension" in value:
             return False
         return (
-            parent_key in {"attachment", "photo", "presentedForm", "contentAttachment"}
+            parent_key
+            in {"attachment", "photo", "presentedForm", "contentAttachment", "valueAttachment"}
             or "data" in value
-            or "url" in value
+            or ("contentType" in value and "url" in value)
         )
 
     def _scrub_human_name(
@@ -459,6 +523,7 @@ class FhirScrubber:
         text = value.get("text")
         if isinstance(text, str) and text.strip():
             full_name = text
+            canonical_name = text
         else:
             parts: list[str] = []
             if isinstance(prefix, list):
@@ -470,12 +535,18 @@ class FhirScrubber:
             if isinstance(suffix, list):
                 parts.extend(str(item) for item in suffix)
             full_name = " ".join(part for part in parts if part)
+            core_parts: list[str] = []
+            if isinstance(given, list):
+                core_parts.extend(str(item) for item in given)
+            if isinstance(family, str):
+                core_parts.append(family)
+            canonical_name = " ".join(part for part in core_parts if part) or full_name
         if not full_name.strip():
             return value
         if resource_type == "Practitioner" and not self.policy.mask_practitioner:
             return value
         kind = Kind.PRACTITIONER.value if resource_type == "Practitioner" else Kind.PATIENT.value
-        entity_key = f"{resource_type.lower()}:{fold(full_name)}"
+        entity_key = f"{resource_type.lower()}:{fold(canonical_name)}"
         token = self.session.token_for(kind, full_name, entity_key=entity_key)
         decision = SpanDecision(
             start=0,
@@ -574,12 +645,21 @@ class FhirScrubber:
         raw = value.get("value")
         if not isinstance(raw, str):
             return value
+        if resource_type in _SENSITIVE_ID_TYPES and not self._should_mask_resource(resource_type):
+            return value
         system = str(value.get("system", "")).lower()
-        kind = Kind.PHONE.value if system == "phone" else Kind.EMAIL.value
-        if system not in {"phone", "email"}:
-            result = dict(value)
-            result["value"] = self._scrub_text(raw, f"{path}.value")
-            return result
+        if system in {"phone", "fax", "sms", "pager"}:
+            kind = Kind.PHONE.value
+        elif system == "email":
+            kind = Kind.EMAIL.value
+        elif resource_type == "Practitioner":
+            kind = Kind.PRACTITIONER.value
+        elif resource_type == "Organization":
+            kind = Kind.ORGANIZATION.value
+        elif resource_type == "Location":
+            kind = Kind.LOCATION.value
+        else:
+            kind = Kind.PATIENT.value
         token = self.session.token_for(kind, raw)
         decision = SpanDecision(
             start=0,
@@ -646,8 +726,16 @@ class FhirScrubber:
         text_nodes: list[tuple[int, int, int]] = []
         joined_parts: list[str] = []
         cursor = 0
+        saw_block_since_text = False
         for idx, (tok_kind, content) in enumerate(parser.tokens):
-            if tok_kind == "text":
+            if tok_kind == "block":
+                if text_nodes:
+                    saw_block_since_text = True
+            elif tok_kind == "text":
+                if saw_block_since_text:
+                    joined_parts.append("\n")
+                    cursor += 1
+                    saw_block_since_text = False
                 text_nodes.append((idx, cursor, cursor + len(content)))
                 joined_parts.append(content)
                 cursor += len(content)

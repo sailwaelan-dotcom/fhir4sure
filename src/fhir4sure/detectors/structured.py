@@ -91,7 +91,7 @@ def validate_niss(value: str) -> bool:
 def validate_nir(value: str) -> bool:
     """Validate a French NIR / INS key (mod 97, including Corsica 2A/2B)."""
 
-    cleaned = re.sub(r"[\s.]", "", value).upper()
+    cleaned = re.sub(r"[\s.-]", "", value).upper()
     if len(cleaned) != 15:
         return False
     body = cleaned[:13]
@@ -111,7 +111,7 @@ def validate_nhs(value: str) -> bool:
     """Validate a UK NHS number (mod 11 check digit)."""
 
     digits = _digits(value)
-    if len(digits) != 10:
+    if len(digits) != 10 or digits[0] == "0":
         return False
     total = sum(
         int(digit) * weight for digit, weight in zip(digits[:9], range(10, 1, -1), strict=True)
@@ -128,7 +128,7 @@ def validate_ssn(value: str) -> bool:
     """Validate US SSN structural rules (area/group/serial)."""
 
     cleaned = value.strip()
-    match = re.fullmatch(r"(?:\d{3}-\d{2}-\d{4}|\d{9})", cleaned)
+    match = re.fullmatch(r"(?:\d{3}[ \t-]\d{2}[ \t-]\d{4}|\d{9})", cleaned)
     if not match:
         return False
     digits = _digits(cleaned)
@@ -154,7 +154,7 @@ _IBAN_LENGTHS = {
 def validate_iban(value: str) -> bool:
     """Validate an IBAN with the ISO 13616 mod-97 rule."""
 
-    compact = re.sub(r"\s+", "", value).upper()
+    compact = re.sub(r"[\s-]+", "", value).upper()
     if not 15 <= len(compact) <= 34:
         return False
     if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", compact):
@@ -170,76 +170,1277 @@ def validate_iban(value: str) -> bool:
 
 # ----------------------------------------------------------------------- patterns
 
-_ID_CANDIDATE_RE = re.compile(r"(?<![\d])(?:\d[.\s-]?){8,14}\d(?![\d])")
+_ID_CANDIDATE_RE = re.compile(r"(?<![\d+])(?:\d(?:[ \t]?-[ \t]?|[. \t])?){8,14}\d(?![\d])")
 _INAMI_CONTEXT_RE = re.compile(
-    r"(?i)\b(?:INAMI|RIZIV)(?:\s*(?:n°|no|#|:|-))?\s*([1-9][\d.\s-]{9,14}\d)\b"
+    r"(?i)\b(?:INAMI|RIZIV)(?:[ \t]*(?:n°|no\.?|#))?[ \t]*[:#-]?[ \t]*([1-9][\d. \t-]{9,15}\d)\b"
 )
 _INAMI_DASHED_RE = re.compile(r"(?<!\d)([1-9]-\d{5}-\d{2}-\d{3})(?!\d)")
-_RPPS_CONTEXT_RE = re.compile(r"(?i)\bRPPS(?:\s*(?:n°|no|#|:|-))?\s*(10[\d.\s-]{8,13}\d)\b")
+_RPPS_CONTEXT_RE = re.compile(
+    r"(?i)\bRPPS(?:[ \t]*(?:n°|no\.?|#))?[ \t]*[:#-]?[ \t]*(10[\d. \t-]{8,14}\d)\b"
+)
 _FINESS_CONTEXT_RE = re.compile(
     r"(?i)\bFINESS(?:\s+(?:EJ|ET|géographique|juridique))?\s*[:#n°.\s-]*"
     r"((?:\d{2}|2[ABab])[\s.-]?\d{3}[\s.-]?\d{4}|(?:\d{2}|2[ABab])\d{7})\b"
 )
 _NIR_CORSICA_RE = re.compile(
-    r"(?<![\dA-Za-z])[123478][.\s-]?\d{2}[.\s-]?\d{2}[.\s-]?2[ABab]"
-    r"[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}(?![\dA-Za-z])"
+    r"(?<![\dA-Za-z+])[123478][. \t-]?\d{2}[. \t-]?\d{2}[. \t-]?2[ABab]"
+    r"[. \t-]?\d{3}[. \t-]?\d{3}[. \t-]?\d{2}(?![\dA-Za-z])"
 )
 _SSN_RE = re.compile(r"(?<![\d])\d{3}-\d{2}-\d{4}(?![\d])")
+_SSN_CONTEXT_RE = re.compile(
+    r"(?i)\b(?:SSN|social[ \t]+security(?:[ \t]+(?:number|no\.?|#))?)"
+    r"(?:[ \t]*(?:n°|no\.?|#))?[ \t]*[:#-]?[ \t]*(\d{3}[ \t-]?\d{2}[ \t-]?\d{4})\b"
+)
 _IBAN_RE = re.compile(
-    r"(?<![\w])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?(?![\w])",
+    r"(?<![\w])[A-Z]{2}\d{2}(?:[ \t-]?[A-Z0-9]{4}){2,7}(?:[ \t-]?[A-Z0-9]{1,4})?(?![\w])",
     re.IGNORECASE,
 )
-_PHONE_RE = re.compile(r"(?<![\w+])(?:\+|00)?(?:\(\d{1,4}\)|\d)(?:[\d\s()./-]{6,18})\d(?![\w])")
+_PHONE_RE = re.compile(r"(?<![\w+])(?:\+|00)?(?:\(\d{1,4}\)|\d)(?:[\d \t()./-]{6,18})\d(?![\w])")
 _US_PHONE_RE = re.compile(
-    r"(?<![\d])(?:\+?1[\s.-]?)?(?:\([2-9]\d{2}\)|[2-9]\d{2})[\s.-][2-9]\d{2}[\s.-]\d{4}(?![\d])"
+    r"(?<![\d])(?:\+?1[ \t.-]?)?(?:\([2-9]\d{2}\)|[2-9]\d{2})[ \t.-][2-9]\d{2}[ \t.-]\d{4}(?![\d])"
 )
 _EMAIL_RE = re.compile(
     r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,24}(?![\w-])",
     re.IGNORECASE,
 )
-_ADDRESS_RE = re.compile(
-    r"(?i)\b\d{1,4}\s+(?:rue|avenue|av\.|boulevard|bd|chaussée|chaussee|place|"
-    r"impasse|chemin|route|street|st\.|road|rd\.|ave\.)\s+"
-    r"[A-Za-zÀ-ÿ0-9'’.-]+(?:\s+[A-Za-zÀ-ÿ0-9'’.-]+){0,4}\b"
+_FR_ADDRESS_RE = re.compile(
+    r"(?i)\b\d{1,4}(?:[ \t]*(?:bis|ter|quater)|[A-Za-z])?(?:[ \t]*,)?[ \t]+"
+    r"(?:rue|avenue|av\.?|boulevard|bd\.?|blvd\.?|chaussée|chaussee|place|"
+    r"impasse|chemin|allée|allee|square|cours|quai|passage|route)[ \t]+"
+    r"(?:(?:de|du|des|la|le|les|d['’]|l['’]|au|aux|saint|sainte|st\.?|ste\.?)[ \t]+)*"
+    r"[A-Za-zÀ-ÿ0-9'’-]+(?:[ \t]+[A-Za-zÀ-ÿ0-9'’-]+){0,4}"
+    r"(?:,[ \t]*\d{4,5}[ \t]+[A-ZÀ-Ý][A-Za-zÀ-ÿ'’-]+(?:[ \t]+[A-ZÀ-Ý][A-Za-zÀ-ÿ'’-]+)?)?"
 )
-_HONORIFIC_NAME_RE = re.compile(
-    r"(?<![\w])(?:M\.|MM\.|(?i:Mme\.?|Mmes\.?|Mlle\.?|Dr\.?|Dre\.?|Pr\.?|"
-    r"Mr\.?|Mrs\.?|Ms\.?|Doctor|Professor))"
-    r"[ \t]+((?:(?:de[ \t]+la|de|du|des|van|von|d['’])[ \t]+)*"
-    r"[A-ZÀ-Ý][\wÀ-ÿ'’-]+(?:[ \t]+(?:(?:de[ \t]+la|de|du|des|van|von|d['’])[ \t]+)*"
-    r"[A-ZÀ-Ý][\wÀ-ÿ'’-]+)?)"
+_EN_ADDRESS_RE = re.compile(
+    r"\b\d{1,5}[A-Za-z]?(?:[ \t]*,)?[ \t]+"
+    r"(?:[A-Z0-9][A-Za-z0-9'’-]*[ \t]+){1,3}"
+    r"(?:Street|St\.|Road|Rd\.|Avenue|Ave\.|Boulevard|Blvd\.|"
+    r"Lane|Ln\.|Drive|Court|Ct\.|Way|Place|Pl\.)"
+    r"(?:,[ \t]*(?:[A-Z][A-Za-z'’-]+(?:[ \t]+[A-Z][A-Za-z'’-]+)?"
+    r"(?:,[ \t]*[A-Z]{2})?[ \t]*\d{5}(?:-\d{4})?|"
+    r"\d{4,5}[ \t]+[A-Z][A-Za-z'’-]+))?"
+)
+_ADDRESS_TAIL_STOPWORDS = frozenset(
+    {
+        "et",
+        "ou",
+        "pour",
+        "avec",
+        "sans",
+        "est",
+        "a",
+        "dans",
+        "qui",
+        "mais",
+        "où",
+        "chez",
+        "par",
+        "tél",
+        "tel",
+        "email",
+        "mail",
+        "iban",
+        "niss",
+        "nir",
+        "syndrome",
+        "maladie",
+        "score",
+        "signe",
+        "ta",
+        "pa",
+        "spo2",
+        "gcs",
+        "fc",
+        "fr",
+    }
+)
+
+_HONORIFIC_TRIGGER_RE = re.compile(
+    r"(?<![\w])(?P<title>"
+    r"(?-i:M\.|MM\.|Mr|Ms|Mrs|Pr|Prof)|"
+    r"(?i:Mme\.?|Mmes\.?|Mlle\.?|Dr\.?|Dre\.?|Pr\.|Prof\.|Mr\.|Mrs\.|(?-i:Ms\.|MS\.)|"
+    r"Monsieur|Madame|Mademoiselle|Docteur|Professeur|Doctor|Professor|Mister))"
+    r"[ \t]+"
+)
+_PATIENT_LABEL_TRIGGER_RE = re.compile(
+    r"(?<![\w])(?P<title>(?i:Patiente?))(?P<sep>[ \t]*:[ \t]*|[ \t]+)"
+)
+_HONORIFIC_BEFORE_PROTECTED_RE = re.compile(
+    r"(?:^|[^\w])(?:(?-i:M\.|MM\.|Mr|Ms|Mrs|Pr|Prof)|"
+    r"(?i:Mme\.?|Mmes\.?|Mlle\.?|Dr\.?|Dre\.?|Pr\.|Prof\.|Mr\.|Mrs\.|(?-i:Ms\.|MS\.)|"
+    r"Monsieur|Madame|Mademoiselle|Docteur|Professeur|Doctor|Professor|Mister))[ \t]+$"
+)
+_NAME_PARTICLE_PREFIX_RE = re.compile(
+    r"^(?i:(?:de[ \t]+la|de[ \t]+l['’]|van[ \t]+der|van[ \t]+den|"
+    r"de|du|des|van|von|da|di|del|della)[ \t]+|"
+    r"d['’](?:[ \t]+)?)"
+)
+_NAME_TOKEN_RE = re.compile(r"^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’-]*")
+_NAME_INITIAL_RE = re.compile(r"^[A-ZÀ-Ý]\.")
+
+_PRACTITIONER_TITLES = frozenset(
+    {"dr", "dre", "pr", "prof", "doctor", "professor", "docteur", "professeur"}
+)
+
+_CLINICAL_ACRONYMS = frozenset(
+    {
+        "ECG",
+        "EKG",
+        "IRM",
+        "MRI",
+        "TDM",
+        "CT",
+        "PET",
+        "TEP",
+        "EEG",
+        "EMG",
+        "TA",
+        "PA",
+        "TAS",
+        "TAD",
+        "FC",
+        "FR",
+        "SpO2",
+        "SaO2",
+        "GCS",
+        "CRP",
+        "VS",
+        "INR",
+        "NFS",
+        "TSH",
+        "T3",
+        "T4",
+        "HbA1c",
+        "FEVG",
+        "LVEF",
+        "BPCO",
+        "COPD",
+        "HTA",
+        "HTN",
+        "AVC",
+        "CVA",
+        "AIT",
+        "TIA",
+        "IDM",
+        "STEMI",
+        "NSTEMI",
+        "EP",
+        "TVP",
+        "DVT",
+        "VIH",
+        "HIV",
+        "VHB",
+        "VHC",
+        "HBV",
+        "HCV",
+        "COVID",
+        "COVID-19",
+        "SARS",
+        "IMC",
+        "BMI",
+        "ASA",
+        "NYHA",
+        "MELD",
+        "DNID",
+        "DID",
+        "INS",
+        "NISS",
+        "NIR",
+        "RPPS",
+        "INAMI",
+        "RIZIV",
+        "FINESS",
+        "NHS",
+        "SSN",
+        "IBAN",
+        "DOB",
+        "IV",
+        "IM",
+        "SC",
+        "PO",
+        "PR",
+        "QT",
+        "QTc",
+        "QRS",
+        "ST",
+        "BAV",
+        "FA",
+        "AF",
+        "TV",
+        "FV",
+        "ACR",
+        "OAP",
+        "SDRA",
+        "ARDS",
+        "IRA",
+        "IRC",
+        "CKD",
+        "AKI",
+        "DFG",
+        "GFR",
+        "eGFR",
+        "ALAT",
+        "ASAT",
+        "ALT",
+        "AST",
+        "GGT",
+        "PAL",
+        "ALP",
+        "LDH",
+        "CPK",
+        "BNP",
+        "PSA",
+        "CEA",
+        "PCR",
+        "ABG",
+        "GDS",
+        "ECBU",
+        "LCR",
+        "CSF",
+        "PL",
+        "LP",
+        "ETT",
+        "ETO",
+        "TTE",
+        "TEE",
+        "VNI",
+        "NIV",
+        "ICU",
+        "USIC",
+        "SAMU",
+        "SMUR",
+        "SAU",
+        "CHU",
+        "CHR",
+        "APHP",
+        "EHPAD",
+        "SSR",
+        "HAD",
+        "CPAM",
+        "ALD",
+        "MR",
+        "MS",
+        "MRS",
+    }
+)
+
+_NAME_STOPWORDS = frozenset(
+    {
+        # French function words, auxiliaries, common verbs & clinical adjectives/participles
+        "a",
+        "à",
+        "ai",
+        "as",
+        "au",
+        "aux",
+        "avec",
+        "est",
+        "et",
+        "ou",
+        "où",
+        "un",
+        "une",
+        "le",
+        "la",
+        "les",
+        "de",
+        "du",
+        "des",
+        "en",
+        "ne",
+        "ni",
+        "or",
+        "car",
+        "donc",
+        "mais",
+        "par",
+        "pas",
+        "pour",
+        "sans",
+        "sous",
+        "sur",
+        "vers",
+        "chez",
+        "dans",
+        "entre",
+        "qui",
+        "que",
+        "quoi",
+        "dont",
+        "ce",
+        "cet",
+        "cette",
+        "ces",
+        "son",
+        "sa",
+        "ses",
+        "mon",
+        "ma",
+        "mes",
+        "ton",
+        "ta",
+        "tes",
+        "notre",
+        "votre",
+        "leur",
+        "leurs",
+        "il",
+        "elle",
+        "ils",
+        "elles",
+        "on",
+        "nous",
+        "vous",
+        "je",
+        "tu",
+        "se",
+        "me",
+        "te",
+        "lui",
+        "y",
+        "très",
+        "tres",
+        "bien",
+        "mal",
+        "peu",
+        "plus",
+        "moins",
+        "déjà",
+        "deja",
+        "toujours",
+        "encore",
+        "jamais",
+        "ici",
+        "là",
+        "hier",
+        "demain",
+        "aujourd'hui",
+        "depuis",
+        "pendant",
+        "avant",
+        "après",
+        "apres",
+        "suite",
+        "selon",
+        "sont",
+        "ont",
+        "était",
+        "etait",
+        "étaient",
+        "etaient",
+        "avait",
+        "avaient",
+        "sera",
+        "serait",
+        "aura",
+        "aurait",
+        "va",
+        "vont",
+        "allait",
+        "ira",
+        "fait",
+        "font",
+        "fera",
+        "dit",
+        "disent",
+        "peut",
+        "doit",
+        "veut",
+        "sait",
+        "croit",
+        "pense",
+        "sent",
+        "ressent",
+        "éprouve",
+        "eprouve",
+        "présente",
+        "presente",
+        "présentait",
+        "presentait",
+        "consulte",
+        "consultait",
+        "souffre",
+        "rapporte",
+        "signale",
+        "décrit",
+        "decrit",
+        "accuse",
+        "allègue",
+        "allegue",
+        "nie",
+        "évoque",
+        "evoque",
+        "demande",
+        "confirme",
+        "suspecte",
+        "prescrit",
+        "recommande",
+        "propose",
+        "conseille",
+        "oriente",
+        "adresse",
+        "envoie",
+        "revoit",
+        "voit",
+        "suit",
+        "prend",
+        "reçoit",
+        "recoit",
+        "porte",
+        "vient",
+        "revient",
+        "reviendra",
+        "viendra",
+        "arrive",
+        "part",
+        "sort",
+        "reste",
+        "semble",
+        "paraît",
+        "parait",
+        "devient",
+        "demeure",
+        "note",
+        "constate",
+        "observe",
+        "mesure",
+        "indique",
+        "mentionne",
+        "précise",
+        "precise",
+        "explique",
+        "rappelle",
+        "refuse",
+        "accepte",
+        "tolère",
+        "tolere",
+        "supporte",
+        "reprend",
+        "arrête",
+        "arrete",
+        "poursuit",
+        "continue",
+        "débute",
+        "debute",
+        "commence",
+        "termine",
+        "finit",
+        "tousse",
+        "fume",
+        "marche",
+        "dort",
+        "boit",
+        "saigne",
+        "vomit",
+        "travaille",
+        "chute",
+        "tremble",
+        "respire",
+        "mange",
+        "parle",
+        "pleure",
+        "appelle",
+        "téléphone",
+        "telephone",
+        "écrit",
+        "ecrit",
+        "habite",
+        "réside",
+        "reside",
+        "vit",
+        "vive",
+        "boite",
+        "claudique",
+        "suffoque",
+        "étouffe",
+        "etouffe",
+        "transpire",
+        "sue",
+        "frissonne",
+        "délire",
+        "delire",
+        "convulse",
+        "décompense",
+        "decompense",
+        "cicatrise",
+        "évolue",
+        "evolue",
+        "récupère",
+        "recupere",
+        "guérit",
+        "guerit",
+        "décède",
+        "decede",
+        "meurt",
+        "perd",
+        "gagne",
+        "baisse",
+        "monte",
+        "augmente",
+        "diminue",
+        "né",
+        "née",
+        "nee",
+        "âgé",
+        "âgée",
+        "age",
+        "agee",
+        "vu",
+        "vue",
+        "revu",
+        "revue",
+        "suivi",
+        "suivie",
+        "admis",
+        "admise",
+        "hospitalisé",
+        "hospitalisée",
+        "hospitalise",
+        "hospitalisee",
+        "adressé",
+        "adressée",
+        "adressee",
+        "orienté",
+        "orientée",
+        "orientee",
+        "envoyé",
+        "envoyée",
+        "envoye",
+        "envoyee",
+        "traité",
+        "traitée",
+        "traite",
+        "traitee",
+        "opéré",
+        "opérée",
+        "opere",
+        "operee",
+        "connu",
+        "connue",
+        "identifié",
+        "identifiée",
+        "identifie",
+        "identifiee",
+        "accompagné",
+        "accompagnée",
+        "accompagne",
+        "accompagnee",
+        "domicilié",
+        "domiciliée",
+        "domicilie",
+        "domiciliee",
+        "décédé",
+        "décédée",
+        "decedee",
+        "stable",
+        "instable",
+        "calme",
+        "agité",
+        "agitée",
+        "lucide",
+        "confus",
+        "confuse",
+        "conscient",
+        "consciente",
+        "inconscient",
+        "inconsciente",
+        "fébrile",
+        "febrile",
+        "afébrile",
+        "afebrile",
+        "algique",
+        "analgique",
+        "eupnéique",
+        "eupneique",
+        "dyspnéique",
+        "dyspneique",
+        "normotendu",
+        "normotendue",
+        "hypertendu",
+        "hypertendue",
+        "hypotendu",
+        "hypotendue",
+        "tachycarde",
+        "bradycarde",
+        "allergique",
+        "diabétique",
+        "diabetique",
+        "tabagique",
+        "asymptomatique",
+        "symptomatique",
+        "normal",
+        "normale",
+        "positif",
+        "positive",
+        "négatif",
+        "négative",
+        "negatif",
+        "negative",
+        "aucun",
+        "aucune",
+        "homme",
+        "femme",
+        "enfant",
+        "adulte",
+        "patient",
+        "patiente",
+        "syndrome",
+        "maladie",
+        "signe",
+        "score",
+        "échelle",
+        "echelle",
+        "phototype",
+        "bilan",
+        "examen",
+        "consultation",
+        "diagnostic",
+        "traitement",
+        "antécédent",
+        "antecedent",
+        "motif",
+        "conclusion",
+        "douleur",
+        "fièvre",
+        "fievre",
+        "toux",
+        "dyspnée",
+        "dyspnee",
+        "tension",
+        "service",
+        "hôpital",
+        "hopital",
+        "clinique",
+        "urgences",
+        "retour",
+        "garde",
+        "passage",
+        "nuit",
+        "jour",
+        # English function words, auxiliaries, verbs & clinical adjectives
+        "an",
+        "the",
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "has",
+        "have",
+        "had",
+        "do",
+        "does",
+        "did",
+        "will",
+        "would",
+        "can",
+        "could",
+        "may",
+        "might",
+        "must",
+        "shall",
+        "should",
+        "and",
+        "but",
+        "nor",
+        "for",
+        "yet",
+        "so",
+        "in",
+        "at",
+        "to",
+        "of",
+        "from",
+        "by",
+        "with",
+        "without",
+        "into",
+        "onto",
+        "over",
+        "under",
+        "about",
+        "after",
+        "before",
+        "since",
+        "until",
+        "during",
+        "not",
+        "no",
+        "none",
+        "never",
+        "always",
+        "very",
+        "well",
+        "here",
+        "there",
+        "now",
+        "today",
+        "yesterday",
+        "tomorrow",
+        "he",
+        "she",
+        "it",
+        "they",
+        "we",
+        "you",
+        "i",
+        "him",
+        "her",
+        "them",
+        "us",
+        "his",
+        "its",
+        "their",
+        "our",
+        "your",
+        "my",
+        "this",
+        "that",
+        "these",
+        "those",
+        "who",
+        "whom",
+        "whose",
+        "which",
+        "where",
+        "when",
+        "while",
+        "presents",
+        "presented",
+        "presenting",
+        "reports",
+        "reported",
+        "denies",
+        "denied",
+        "complains",
+        "complained",
+        "states",
+        "stated",
+        "notes",
+        "noted",
+        "shows",
+        "showed",
+        "feels",
+        "felt",
+        "takes",
+        "took",
+        "smokes",
+        "drinks",
+        "lives",
+        "lived",
+        "works",
+        "worked",
+        "came",
+        "comes",
+        "went",
+        "goes",
+        "saw",
+        "seen",
+        "met",
+        "called",
+        "visited",
+        "underwent",
+        "received",
+        "started",
+        "stopped",
+        "continued",
+        "refused",
+        "tolerated",
+        "developed",
+        "experienced",
+        "suffered",
+        "suffers",
+        "evaluated",
+        "examined",
+        "assessed",
+        "diagnosed",
+        "treated",
+        "admitted",
+        "discharged",
+        "referred",
+        "transferred",
+        "prescribed",
+        "ordered",
+        "recommended",
+        "confirmed",
+        "suspected",
+        "born",
+        "aged",
+        "male",
+        "female",
+        "man",
+        "woman",
+        "child",
+        "infant",
+        "alert",
+        "oriented",
+        "history",
+        "summary",
+        "name",
+        "info",
+        "demographics",
+        "assessment",
+        "plan",
+        "education",
+        "consent",
+        "status",
+        "record",
+        "chart",
+        "file",
+        "data",
+        "unknown",
+        "anonymous",
+        "brain",
+        "relapse",
+        "sinus",
+        "rhythm",
+        "chest",
+        "pain",
+        "fever",
+        "cough",
+        "allergy",
+        "disease",
+        "scale",
+        "sign",
+        "hospital",
+        "clinic",
+        "enceinte",
+        "pregnant",
+        "fatigué",
+        "fatiguée",
+        "fatigue",
+        "fatiguee",
+        "asthénique",
+        "asthenique",
+        "diabetic",
+        "allergic",
+        "hypertensive",
+        "asthmatic",
+        "anemic",
+        "anémique",
+        "anemique",
+        "dyspneic",
+        "tachycardic",
+        "bradycardic",
+        "cyanotic",
+        "cyanosé",
+        "cyanose",
+        "ictérique",
+        "icterique",
+        "jaundiced",
+        "confused",
+        "lethargic",
+        "léthargique",
+        "comatose",
+        "comateux",
+        "comateuse",
+        "intubé",
+        "intubée",
+        "intubated",
+        "sedated",
+        "sédaté",
+        "sédatée",
+        "conscious",
+        "unconscious",
+        "deceased",
+        "expired",
+        "nauséeux",
+        "nauséeuse",
+        "vertigineux",
+        "douloureux",
+        "douloureuse",
+        "gravide",
+        "parturiente",
+        "accouchée",
+        "allaitante",
+        "lundi",
+        "mardi",
+        "mercredi",
+        "jeudi",
+        "vendredi",
+        "samedi",
+        "dimanche",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "janvier",
+        "février",
+        "fevrier",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "août",
+        "aout",
+        "septembre",
+        "octobre",
+        "novembre",
+        "décembre",
+        "decembre",
+        "january",
+        "february",
+        "march",
+        "april",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+        "présent",
+        "présents",
+        "présentes",
+        "present",
+        "absent",
+        "absente",
+        "absents",
+        "absentes",
+        "sorti",
+        "sortie",
+        "sortis",
+        "sorties",
+        "guéri",
+        "guérie",
+        "guéris",
+        "guéries",
+        "gueri",
+        "guerie",
+        "seul",
+        "seule",
+        "seuls",
+        "seules",
+        "joignable",
+        "injoignable",
+        "contacté",
+        "contactée",
+        "contacte",
+        "consulté",
+        "consultée",
+        "transféré",
+        "transférée",
+        "transfere",
+        "stabilisé",
+        "stabilisée",
+        "stabilise",
+        "vacciné",
+        "vaccinée",
+        "vaccine",
+        "prévenu",
+        "prévenue",
+        "prevenu",
+        "informé",
+        "informée",
+        "informe",
+        "rassuré",
+        "rassurée",
+        "examiné",
+        "examinée",
+        "extubé",
+        "extubée",
+        "perfusé",
+        "perfusée",
+        "vivant",
+        "vivante",
+        "notified",
+        "informed",
+        "contacted",
+        "consulted",
+        "improved",
+        "worsened",
+        "stabilized",
+        "recovered",
+        "recovering",
+        "resting",
+        "bleeding",
+        "sleeping",
+        "breathing",
+        "coughing",
+        "vomiting",
+        "eating",
+        "drinking",
+        "walking",
+        "talking",
+        "crying",
+        "sweating",
+        "shaking",
+        "seizing",
+        "deteriorating",
+        "improving",
+        "pending",
+        "waiting",
+        "alone",
+        "reachable",
+        "unreachable",
+        "available",
+        "unavailable",
+        "ready",
+        "better",
+        "worse",
+        "alive",
+        "dead",
+        "cleared",
+        "released",
+        "vaccinated",
+        "extubated",
+    }
+)
+
+_PARTICLE_NON_NAME_HEADS = frozenset(
+    {
+        "retour",
+        "garde",
+        "nuit",
+        "jour",
+        "passage",
+        "nouveau",
+        "plus",
+        "même",
+        "meme",
+        "suite",
+        "facto",
+        "service",
+        "médecine",
+        "medecine",
+        "chirurgie",
+        "cardiologie",
+        "pédiatrie",
+        "pediatrie",
+        "neurologie",
+        "dermatologie",
+        "radiologie",
+        "pneumologie",
+        "urgences",
+        "soins",
+        "suivi",
+        "hôpital",
+        "hopital",
+        "clinique",
+        "patient",
+        "patiente",
+        "chu",
+        "chr",
+        "salle",
+        "chambre",
+        "lit",
+        "bilan",
+        "contrôle",
+        "controle",
+        "consultation",
+        "sortie",
+        "entrée",
+        "entree",
+        "liaison",
+        "référence",
+        "reference",
+    }
+)
+
+_LOWERCASE_SURNAME_FOLLOW_RE = re.compile(
+    r"^(?:,[ \t]+(?:n[eé](?:\(e\)|e)?|âg[ée](?:\(e\)|e)?|ag[ée](?:\(e\)|e)?|"
+    r"born|aged|NISS|NIR|TA|SpO2|GCS|\d{1,3}[ \t]+ans)\b|"
+    r"[ \t]+(?:"
+    r"est|a|va|sont|ont|était|etait|avait|sera|aura|se|s['’]|ne|n['’]|"
+    r"présente|presente|consulte|vient|revient|souffre|rapporte|décrit|decrit|"
+    r"signale|évoque|evoque|demande|confirme|suspecte|prescrit|recommande|"
+    r"habite|réside|reside|vit|n[eé](?:\(e\)|e)?|âg[ée](?:\(e\)|e)?|ag[ée](?:\(e\)|e)?|"
+    r"vu|vue|revu|revue|suivi|suivie|admis|admise|"
+    r"hospitalisé|hospitalisée|hospitalise|hospitalisee|"
+    r"adressé|adressée|traité|traitée|opéré|opérée|"
+    r"is|are|was|were|has|have|had|will|would|can|could|presents|presented|"
+    r"reports|reported|denies|denied|complains|lives|born|aged|seen|admitted|"
+    r"discharged|referred|evaluated|examined|diagnosed|treated|ordered|"
+    r"prescribed|confirmed|suspected)\b)",
+    re.IGNORECASE,
+)
+
+_NON_NAME_TITLE_WORDS = frozenset(
+    {
+        "normal",
+        "normale",
+        "stable",
+        "sinus",
+        "brain",
+        "relapse",
+        "pas",
+        "aucun",
+        "aucune",
+        "denies",
+        "no",
+        "negative",
+        "positive",
+        "syndrome",
+        "maladie",
+        "signe",
+        "score",
+        "echelle",
+        "échelle",
+        "phototype",
+        "bilan",
+        "examen",
+        "consultation",
+        "diagnostic",
+        "traitement",
+        "antécédent",
+        "antecedent",
+        "motif",
+        "conclusion",
+        "histoire",
+        "history",
+        "summary",
+        "note",
+        "name",
+        "info",
+        "demographics",
+        "assessment",
+        "plan",
+        "education",
+        "consent",
+        "status",
+        "record",
+        "chart",
+        "file",
+        "data",
+        "unknown",
+        "anonymous",
+        "male",
+        "female",
+        "homme",
+        "femme",
+        "enfant",
+        "adulte",
+        "masculin",
+        "féminin",
+        "feminin",
+        "hospital",
+        "clinic",
+        "hôpital",
+        "hopital",
+        "clinique",
+        "service",
+        "urgences",
+        "nom",
+        "prénom",
+        "prenom",
+        "age",
+        "âge",
+        "sexe",
+        "adresse",
+        "téléphone",
+        "telephone",
+        "date",
+        "dossier",
+        "identité",
+        "identite",
+        "janvier",
+        "février",
+        "fevrier",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "août",
+        "aout",
+        "septembre",
+        "octobre",
+        "novembre",
+        "décembre",
+        "decembre",
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+        "lundi",
+        "mardi",
+        "mercredi",
+        "jeudi",
+        "vendredi",
+        "samedi",
+        "dimanche",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    }
+)
+
+_PRONOUN_I_FOLLOWERS_RE = re.compile(
+    r"^(?:['’](?:m|ve|d|ll)\b|"
+    r"[ \t]+(?:am|was|were|have|had|will|would|can|could|do|did|may|might|"
+    r"must|shall|should|saw|see|seen|evaluated|examined|met|called|noted|"
+    r"found|ordered|reviewed|spoke|asked|told|think|thought|believe|suspect|"
+    r"recommend|prescribed|discussed|checked|observed|treated|admitted|"
+    r"discharged|referred|feel|felt|know|knew|went|came|made|took|got|"
+    r"need|want|reported|confirmed|started|stopped|gave|sent|wrote|read|"
+    r"heard|left|kept|held|followed|assessed|diagnosed|managed|monitored)\b)",
+    re.IGNORECASE,
+)
+
+_SCALE_HONORIFIC_GUARD_HEADS = frozenset(
+    {"bristol", "fitzpatrick", "glasgow", "child-pugh", "nyha", "apgar", "meld", "karnofsky"}
 )
 
 _CLINICAL_NUMERIC_PATTERNS = (
     re.compile(
-        r"(?i)\b(TA|PA|TAS|TAD|FC|FR|SpO2|SaO2|GCS|Apgar|acuité|acuite|"
-        r"testing(?:\s+musculaire)?|Bristol|Fitzpatrick|score|échelle|echelle|index)"
-        r"(?:\s*[:=]\s*|\s+)(?:\d{1,3}(?:[.,]\d+)?(?:\s*/\s*\d{1,3}(?:[.,]\d+)?)?|[IVX]{1,4})\b"
+        r"(?i)\b(TA|PA|TAS|TAD|BP|FC|HR|FR|RR|FEVG|LVEF|SpO2|SaO2|GCS|Apgar|acuité|acuite|"
+        r"testing(?:[ \t]+musculaire)?|Bristol|Fitzpatrick|Glasgow|MELD|Karnofsky|"
+        r"score|échelle|echelle|index)"
+        r"(?:[ \t]*[:=][ \t]*|[ \t]+(?:(?:type|grade|stade|à)[ \t]+)?)"
+        r"\d{1,3}(?:[.,]\d+)?(?:[ \t]*/[ \t]*\d{1,3}(?:[.,]\d+)?)?(?!\d)"
+        r"(?![ \t]+(?:enfants?|ans?|jours?|mois|semaines?|heures?|fois|"
+        r"children|kids|years?|days?|months?|weeks?|hours?|times?)\b)"
     ),
     re.compile(
-        r"(?i)\b\d{1,4}(?:[.,]\d+)?\s*"
-        r"(?:mg|mcg|µg|μg|g|kg|ml|cl|L|UI|IU|U|%|mmHg|bpm|cpm)"
-        r"(?:\s*/\s*(?:kg|j|jour|d|day|h|heure|hour|m2|m²))?(?!\w)"
+        r"(?i)\b(Fitzpatrick|NYHA|phototype|classe|stade|grade|score|échelle|echelle|index)"
+        r"(?:[ \t]*[:=][ \t]*|[ \t]+(?:(?:type|grade|stade)[ \t]+)?)"
+        r"(?-i:IV|VI{0,3}|I{1,3}|IX|X)\b"
     ),
     re.compile(
-        r"(?i)\b(?:SpO2|SaO2|HbA1c|glycémie|glycemie|CRP|VS|INR)\s*[:=]?\s*"
-        r"\d{1,3}(?:[.,]\d+)?\s*(?:%|g/L|mg/L|mmol/L)?(?!\w)"
+        r"(?i)\b\d{1,4}(?:[.,]\d+)?[ \t]*"
+        r"(?:mg|mcg|µg|μg|g|kg|ml|cl|L|UI|IU|U|%|mmHg|bpm|cpm|kcal|kJ|mmol|mEq|°C)"
+        r"(?:[ \t]*/[ \t]*(?:kg|j|jour|d|day|h|heure|hour|m2|m²|L))?(?!\w)"
     ),
     re.compile(
-        r"(?i)\b(?:score|échelle|echelle)\s+(?:de\s+)?"
-        r"(?:Glasgow|Apgar|Bristol|Fitzpatrick)\s*[:=]?\s*"
-        r"(?:\d{1,3}(?:\s*/\s*\d{1,3})?|[IVX]{1,4})\b"
+        r"\b(?:(?i:SpO2|SaO2|HbA1c|glycémie|glycemie)|CRP|VS|INR)[ \t]*[:=]?[ \t]*"
+        r"\d{1,3}(?:[.,]\d+)?(?![ \t]*/[ \t]*\d{1,2}[ \t]*/[ \t]*\d{4})(?![ \t-]*years?)"
+        r"[ \t]*(?:(?i:%|g/L|mg/L|mmol/L))?(?!\w)"
     ),
     re.compile(
-        r"(?i)\b(?:Bristol|Fitzpatrick|Glasgow|Child-Pugh|NYHA)\s*"
-        r"(?:[1-9]\s*[-–]\s*(?:[1-9]|1[0-5])|[IVX]{1,4}\s*[-–]\s*[IVX]{1,4}|[A-C])\b"
+        r"(?i)\b(?:score|échelle|echelle)[ \t]+(?:de[ \t]+)?"
+        r"(?:Glasgow|Apgar|Bristol|Fitzpatrick|Child-Pugh)[ \t]*(?:[:=][ \t]*|(?:à|type)[ \t]+)?"
+        r"(?:\d{1,3}(?:[ \t]*/[ \t]*\d{1,3})?|(?-i:IV|VI{0,3}|I{1,3}|IX|X)|(?-i:[A-C]))\b"
     ),
+    re.compile(
+        r"(?i)\b(?:Bristol|Fitzpatrick|Glasgow|Child-Pugh|NYHA)[ \t]+"
+        r"(?:[1-9][ \t]*[-–][ \t]*(?:[1-9]|1[0-5])|"
+        r"(?-i:IV|VI{0,3}|I{1,3})[ \t]*[-–][ \t]*(?-i:IV|VI{0,3}|I{1,3}))\b"
+    ),
+    re.compile(r"(?i)\bChild-Pugh[ \t]+(?-i:[A-C])\b"),
 )
 
 _CLINICAL_NEGATION_PATTERNS = (
     re.compile(
-        r"\b(?:[Pp]as\s+d(?:e|u|')\s*[a-zà-ÿ'-]+(?:\s+[a-zà-ÿ'-]+){0,2}|"
-        r"[Aa]ucun(?:e)?\s+[a-zà-ÿ'-]+(?:\s+[a-zà-ÿ'-]+){0,2}|"
+        r"\b(?:[Pp]as\s+d(?:e|u|['’])\s*[a-zà-ÿ'’-]+(?:\s+[a-zà-ÿ'’-]+){0,2}|"
+        r"[Aa]ucun(?:e)?\s+[a-zà-ÿ'’-]+(?:\s+[a-zà-ÿ'’-]+){0,2}|"
         r"[Dd]enies\s+[a-z-]+(?:\s+[a-z-]+){0,3}|"
         r"[Nn]o\s+(?:history\s+of\s+)?[a-z-]+(?:\s+[a-z-]+){0,3}|"
         r"[Nn]egative\s+for\s+(?:[a-z-]+|COVID-19)(?:\s+[a-z-]+){0,2})\b"
@@ -251,7 +1452,7 @@ _ISO_DATETIME_RE = re.compile(
     r"(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?(?!\d)"
 )
 _ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
-_DMY_RE = re.compile(r"(?<!\d)(\d{2})([/.-])(\d{2})\2(\d{4})(?!\d)")
+_DMY_RE = re.compile(r"(?<!\d)(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?!\d)")
 _YMD_SLASH_RE = re.compile(r"(?<!\d)(\d{4})/(\d{2})/(\d{2})(?!\d)")
 _FR_MONTHS = {
     "janvier": 1,
@@ -315,27 +1516,35 @@ _EN_MONTH_NAMES = [
     "December",
 ]
 _FR_TEXT_DATE_RE = re.compile(
-    r"(?i)(?<!\d)(\d{1,2})\s+(" + "|".join(_FR_MONTHS) + r")\s+(\d{4})(?!\d)"
+    r"(?i)(?<!\d)(\d{1,2})(?:er|re)?\s+(" + "|".join(_FR_MONTHS) + r")\s+(\d{4})(?!\d)"
 )
 _EN_TEXT_DATE_MDY_RE = re.compile(
-    r"(?i)\b(" + "|".join(_EN_MONTHS) + r")\s+(\d{1,2}),?\s+(\d{4})(?!\d)"
+    r"(?i)\b(" + "|".join(_EN_MONTHS) + r")\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)"
 )
 _EN_TEXT_DATE_DMY_RE = re.compile(
-    r"(?i)(?<!\d)(\d{1,2})\s+(" + "|".join(_EN_MONTHS) + r")\s+(\d{4})(?!\d)"
+    r"(?i)(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+(" + "|".join(_EN_MONTHS) + r")\s+(\d{4})(?!\d)"
 )
-_BIRTH_YEAR_RE = re.compile(r"(?i)\b(?:né(?:e)?\s+en|born\s+in)\s+((?:18|19|20)\d{2})\b")
+_BIRTH_YEAR_RE = re.compile(r"(?i)\b(?:n[eé](?:\(e\)|e)?\s+en|born\s+in)\s+((?:18|19|20)\d{2})\b")
+_BIRTH_PREFIX_FULL = (
+    r"(?:n[eé](?:\(e\)|e)?\s+le\s+|born(?:\s+on)?\s+|"
+    r"(?:DOB|date\s+de\s+naissance|date\s+of\s+birth)(?:\s*[:=]\s*|\s+))"
+)
 _BIRTH_FULL_DATE_RE = re.compile(
-    r"(?i)\b(?:né(?:e)?\s+le|born(?:\s+on)?|DOB\s*[:=]?|date\s+de\s+naissance\s*[:=]?)\s+"
-    r"(?:(\d{4})-(\d{2})-(\d{2})|(\d{2})([/.-])(\d{2})\5(\d{4}))(?!\d)"
+    r"(?i)\b"
+    + _BIRTH_PREFIX_FULL
+    + r"(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})([/.-])(\d{1,2})\5(\d{4}))(?!\d)"
 )
 _ALL_MONTHS = {**_FR_MONTHS, **_EN_MONTHS}
 _BIRTH_TEXT_DMY_RE = re.compile(
-    r"(?i)\b(?:né(?:e)?\s+le|born(?:\s+on)?|DOB\s*[:=]?|date\s+de\s+naissance\s*[:=]?)\s+"
-    r"(\d{1,2})\s+(" + "|".join(_ALL_MONTHS) + r")\s+(\d{4})(?!\d)"
+    r"(?i)\b"
+    + _BIRTH_PREFIX_FULL
+    + r"(\d{1,2})(?:er|re|st|nd|rd|th)?\s+("
+    + "|".join(_ALL_MONTHS)
+    + r")\s+(\d{4})(?!\d)"
 )
 _BIRTH_TEXT_MDY_RE = re.compile(
-    r"(?i)\b(?:born(?:\s+on)?|DOB\s*[:=]?)\s+"
-    r"(" + "|".join(_EN_MONTHS) + r")\s+(\d{1,2}),?\s+(\d{4})(?!\d)"
+    r"(?i)\b(?:born(?:\s+on)?\s+|(?:DOB|date\s+of\s+birth)(?:\s*[:=]\s*|\s+))"
+    r"(" + "|".join(_EN_MONTHS) + r")\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)"
 )
 _FAMILY_HISTORY_AGE_RE = re.compile(
     r"(?i)\b(?:mère|mere|père|pere|grand-mère|grand-mere|grand-père|grand-pere|"
@@ -343,9 +1552,12 @@ _FAMILY_HISTORY_AGE_RE = re.compile(
     r"décédé(?:e)?\s+à|decede(?:e)?\s+a|died\s+at)\b"
 )
 _EXPLICIT_AGE_FR_RE = re.compile(
-    r"(?i)\b(?:(?:âgé(?:e)?|ag[ée](?:e)?)\s+de\s+|de\s+)?(9\d|1[01]\d)\s+ans\b"
+    r"(?i)\b(?:(?:[âa]g[ée](?:\(e\)|e)?)\s+de\s+|de\s+)?(9\d|1[01]\d)\s+ans\b"
 )
-_EXPLICIT_AGE_EN_RE = re.compile(r"(?i)\b(9\d|1[01]\d)[\s-]*(?:year[\s-]*old|y/?o|yrs?\s+old)\b")
+_EXPLICIT_AGE_EN_RE = re.compile(
+    r"(?i)\b(?:(9\d|1[01]\d)[\s-]*(?:years?[\s-]*old|y\.?/?o(?:\.(?=[ \t]+[a-z])|\.)?|yrs?\s+old)|"
+    r"aged?[ \t]*:?[ \t]*(9\d|1[01]\d)(?:[ \t]+(?:years?(?:[ \t]+old)?|yrs?))?)\b"
+)
 
 
 def age_bracket_token(age: int) -> str:
@@ -384,12 +1596,22 @@ def detect_protected_spans(text: str) -> list[ProtectedSpan]:
     spans: list[ProtectedSpan] = []
     for pattern in _CLINICAL_NUMERIC_PATTERNS:
         for match in pattern.finditer(text):
+            surface = match.group(0)
+            head = re.split(r"[\s:=]+", surface.strip(), maxsplit=1)[0].lower()
+            if head in _SCALE_HONORIFIC_GUARD_HEADS:
+                before = text[max(0, match.start() - 32) : match.start()]
+                if _HONORIFIC_BEFORE_PROTECTED_RE.search(before):
+                    continue
+                if re.search(r"[ \t:=]I$", surface) and _PRONOUN_I_FOLLOWERS_RE.match(
+                    text[match.end() :]
+                ):
+                    continue
             spans.append(
                 ProtectedSpan(
                     start=match.start(),
                     end=match.end(),
                     kind="clinical_numeric",
-                    surface=match.group(0),
+                    surface=surface,
                 )
             )
     for pattern in _CLINICAL_NEGATION_PATTERNS:
@@ -507,9 +1729,299 @@ def _id_spans(text: str, protected: list[ProtectedSpan]) -> list[SpanCandidate]:
                 )
             )
     for match in _SSN_RE.finditer(text):
-        if not _overlaps(match.start(), match.end(), protected) and validate_ssn(match.group(0)):
+        if not _overlaps(match.start(), match.end(), protected + candidates) and validate_ssn(
+            match.group(0)
+        ):
             candidates.append(_candidate(match, Kind.NATIONAL_ID.value, "checksum_ssn", 0.95))
+    for match in _SSN_CONTEXT_RE.finditer(text):
+        start, end = match.start(1), match.end(1)
+        if _overlaps(start, end, protected + candidates):
+            continue
+        if validate_ssn(match.group(1)):
+            candidates.append(
+                SpanCandidate(
+                    start=start,
+                    end=end,
+                    role=Role.PII,
+                    kind=Kind.NATIONAL_ID.value,
+                    value=match.group(1),
+                    source="checksum_ssn",
+                    confidence=0.95,
+                )
+            )
     return candidates
+
+
+def _match_valid_iban(text: str, start: int, end: int) -> tuple[int, int] | None:
+    cur_end = end
+    if text[start : start + 2].isupper():
+        while cur_end - start >= 15:
+            stripped = re.sub(r"[ \t]+[a-z]+$", "", text[start:cur_end])
+            if len(stripped) == cur_end - start:
+                break
+            cur_end = start + len(stripped)
+    while cur_end - start >= 15:
+        candidate = text[start:cur_end]
+        if validate_iban(candidate):
+            return start, cur_end
+        trimmed = re.sub(r"[ \t-]+[A-Za-z0-9]+$", "", candidate)
+        if len(trimmed) == len(candidate):
+            break
+        cur_end = start + len(trimmed)
+    return None
+
+
+def _overlaps_numeric(start: int, end: int, protected: list[ProtectedSpan]) -> bool:
+    return any(
+        span.kind == "clinical_numeric" and start < span.end and end > span.start
+        for span in protected
+    )
+
+
+def _trim_address_span(
+    text: str,
+    start: int,
+    end: int,
+    protected: list[ProtectedSpan],
+) -> tuple[int, int] | None:
+    surface = text[start:end].rstrip(" .,;")
+    if not surface:
+        return None
+    cur_end = start + len(surface)
+    tokens = list(re.finditer(r"\S+", text[start:cur_end]))
+    # Keep at least street number + street type + first street token (3 tokens),
+    # truncating before any sentence/clinical connector token.
+    for idx, tok in enumerate(tokens):
+        if idx < 3:
+            continue
+        word = tok.group(0).lower().strip(",.;:")
+        if word in _ADDRESS_TAIL_STOPWORDS:
+            cur_end = start + tokens[idx - 1].end()
+            break
+    cur_end = start + len(text[start:cur_end].rstrip(" .,;"))
+    while cur_end > start:
+        chunk = text[start:cur_end]
+        if _overlaps(start, cur_end, protected):
+            parts = chunk.rsplit(None, 1)
+            if len(parts) < 2:
+                return None
+            cur_end = start + len(parts[0].rstrip(" ,"))
+            continue
+        break
+    final_surface = text[start:cur_end].strip()
+    if len(final_surface.split()) < 3:
+        return None
+    return start, cur_end
+
+
+def _scan_name_span(
+    text: str,
+    start_pos: int,
+    *,
+    protected: list[ProtectedSpan],
+    existing: list[SpanCandidate],
+    require_title_first: bool,
+) -> tuple[int, int] | None:
+    pos = start_pos
+    parts: list[tuple[int, int, str, bool]] = []
+    first_was_upper_all = False
+
+    for index in range(3):
+        if index > 0:
+            ws_match = re.match(r"[ \t]+", text[pos:])
+            if not ws_match:
+                break
+            pos += ws_match.end()
+        if pos >= len(text):
+            break
+
+        # Try particle + head word (e.g. "de la Roche", "De La Roche", "d'Ormesson", "van der Berg")
+        particle_match = _NAME_PARTICLE_PREFIX_RE.match(text[pos:])
+        if particle_match is not None:
+            part_start = pos
+            head_pos = pos + particle_match.end()
+            token_match = _NAME_TOKEN_RE.match(text[head_pos:])
+            if token_match is None:
+                break
+            head_word = re.sub(r"['’]s$", "", token_match.group(0)).rstrip("'-’")
+            if len(head_word) < 2:
+                break
+            tok_end = head_pos + len(head_word)
+            head_low = head_word.lower()
+            particle_low = particle_match.group(0).strip().lower()
+            if require_title_first and index == 0 and head_word[0].islower():
+                break
+            if (
+                head_low in _PARTICLE_NON_NAME_HEADS
+                or head_word in _CLINICAL_ACRONYMS
+                or (head_word.isupper() and head_word in _CLINICAL_ACRONYMS)
+            ):
+                break
+            if (
+                index > 0
+                and particle_low in {"de", "du", "des"}
+                and head_word[0].islower()
+                and head_low in _NAME_STOPWORDS
+            ):
+                break
+            if index == 0:
+                if _overlaps(part_start, tok_end, existing) or _overlaps_numeric(
+                    part_start, tok_end, protected
+                ):
+                    break
+            elif _overlaps(part_start, tok_end, protected + existing):
+                break
+            if index == 0:
+                first_was_upper_all = head_word.isupper() and len(head_word) >= 2
+            parts.append((part_start, tok_end, text[part_start:tok_end], True))
+            pos = tok_end
+            continue
+
+        # Try initial like "J." followed by a surname
+        initial_match = _NAME_INITIAL_RE.match(text[pos:])
+        if initial_match is not None and index < 2:
+            after_init = text[pos + initial_match.end() :]
+            if re.match(r"[ \t]+[A-Za-zÀ-ÿ]{2,}", after_init):
+                tok_end = pos + initial_match.end()
+                if not _overlaps(pos, tok_end, protected + existing):
+                    parts.append((pos, tok_end, text[pos:tok_end], False))
+                    pos = tok_end
+                    continue
+
+        token_match = _NAME_TOKEN_RE.match(text[pos:])
+        if token_match is None:
+            break
+        raw_word = token_match.group(0)
+        word = re.sub(r"['’]s$", "", raw_word).rstrip("'-’")
+        if len(word) < 2:
+            break
+        tok_end = pos + len(word)
+        w_low = word.lower()
+
+        if index == 0:
+            if _overlaps(pos, tok_end, existing) or _overlaps_numeric(pos, tok_end, protected):
+                break
+        elif _overlaps(pos, tok_end, protected + existing):
+            break
+
+        if word in _CLINICAL_ACRONYMS or (word.isupper() and word in _CLINICAL_ACRONYMS):
+            break
+
+        if index == 0:
+            if require_title_first:
+                if not word[0].isupper():
+                    break
+                if word.isupper() and len(word) <= 4:
+                    break
+                if w_low in _NON_NAME_TITLE_WORDS or w_low in _NAME_STOPWORDS:
+                    break
+            else:
+                if w_low in _NAME_STOPWORDS:
+                    break
+            first_was_upper_all = word.isupper() and len(word) >= 2
+        else:
+            if word[0].isupper():
+                if w_low in _NON_NAME_TITLE_WORDS or w_low in _NAME_STOPWORDS:
+                    break
+                if word.isupper() and len(word) <= 3 and not first_was_upper_all:
+                    break
+            else:
+                if w_low in _NAME_STOPWORDS:
+                    break
+                if (
+                    w_low.endswith(
+                        ("ique", "iques", "é", "ée", "és", "ées", "able", "ables", "ible", "ibles")
+                    )
+                    or (len(w_low) >= 8 and w_low.endswith("ment"))
+                    or (len(w_low) >= 6 and w_low.endswith("ed"))
+                ):
+                    break
+                has_name_punct = "-" in word or "'" in word or "’" in word
+                if not (
+                    index == 1
+                    and (has_name_punct or _LOWERCASE_SURNAME_FOLLOW_RE.match(text[tok_end:]))
+                ):
+                    break
+
+        parts.append((pos, tok_end, word, False))
+        pos = tok_end
+
+    if not parts:
+        return None
+    # Drop trailing bare initial (e.g. "M. J." without a surname)
+    while parts and _NAME_INITIAL_RE.fullmatch(parts[-1][2]):
+        parts.pop()
+    if not parts:
+        return None
+    return parts[0][0], parts[-1][1]
+
+
+def _detect_honorific_and_patient_names(
+    text: str,
+    protected: list[ProtectedSpan],
+    existing: list[SpanCandidate],
+) -> list[SpanCandidate]:
+    found: list[SpanCandidate] = []
+    occupied: list[SpanCandidate] = list(existing)
+
+    for match in _HONORIFIC_TRIGGER_RE.finditer(text):
+        title = match.group("title").strip().rstrip(".").lower()
+        span = _scan_name_span(
+            text,
+            match.end(),
+            protected=protected,
+            existing=occupied,
+            require_title_first=False,
+        )
+        if span is None:
+            continue
+        start, end = span
+        raw_name = text[start:end].rstrip(".")
+        end = start + len(raw_name)
+        if not raw_name:
+            continue
+        kind = Kind.PRACTITIONER.value if title in _PRACTITIONER_TITLES else Kind.PATIENT.value
+        candidate = SpanCandidate(
+            start=start,
+            end=end,
+            role=Role.PII,
+            kind=kind,
+            value=raw_name,
+            source="honorific_name",
+            confidence=0.9,
+        )
+        found.append(candidate)
+        occupied.append(candidate)
+
+    for match in _PATIENT_LABEL_TRIGGER_RE.finditer(text):
+        has_colon = ":" in match.group("sep")
+        span = _scan_name_span(
+            text,
+            match.end(),
+            protected=protected,
+            existing=occupied,
+            require_title_first=not has_colon,
+        )
+        if span is None:
+            continue
+        start, end = span
+        raw_name = text[start:end].rstrip(".")
+        end = start + len(raw_name)
+        if not raw_name:
+            continue
+        candidate = SpanCandidate(
+            start=start,
+            end=end,
+            role=Role.PII,
+            kind=Kind.PATIENT.value,
+            value=raw_name,
+            source="patient_label_name",
+            confidence=0.86,
+        )
+        found.append(candidate)
+        occupied.append(candidate)
+
+    return found
 
 
 def _candidate(match: re.Match[str], kind: str, source: str, confidence: float) -> SpanCandidate:
@@ -539,11 +2051,27 @@ def detect_structured_spans(
     candidates: list[SpanCandidate] = []
     candidates.extend(_id_spans(text, protected))
 
-    for match in _IBAN_RE.finditer(text):
-        if _overlaps(match.start(), match.end(), protected + candidates):
+    pos = 0
+    while (match := _IBAN_RE.search(text, pos)) is not None:
+        matched_iban = _match_valid_iban(text, match.start(), match.end())
+        if matched_iban is None:
+            pos = match.start() + 1
             continue
-        if validate_iban(match.group(0)):
-            candidates.append(_candidate(match, Kind.IBAN.value, "checksum_iban", 0.99))
+        i_start, i_end = matched_iban
+        pos = max(i_end, match.start() + 1)
+        if _overlaps(i_start, i_end, protected + candidates):
+            continue
+        candidates.append(
+            SpanCandidate(
+                start=i_start,
+                end=i_end,
+                role=Role.PII,
+                kind=Kind.IBAN.value,
+                value=text[i_start:i_end],
+                source="checksum_iban",
+                confidence=0.99,
+            )
+        )
 
     date_spans = detect_dates(text, protected, language=language, age_strategy=age_strategy)
     blocked_for_phone = protected + candidates + date_spans
@@ -554,6 +2082,8 @@ def detect_structured_spans(
         digits = _digits(match.group(0))
         raw = match.group(0).strip()
         if _DMY_RE.fullmatch(raw) or _YMD_SLASH_RE.fullmatch(raw):
+            continue
+        if raw.startswith("0.") or re.search(r"\d\.\d+[ \t]+-[ \t]+\d", raw):
             continue
         if not 8 <= len(digits) <= 15:
             continue
@@ -584,34 +2114,30 @@ def detect_structured_spans(
             continue
         candidates.append(_candidate(match, Kind.EMAIL.value, "email", 0.99))
 
-    for match in _ADDRESS_RE.finditer(text):
-        if _overlaps(match.start(), match.end(), protected + candidates):
-            continue
-        candidates.append(_candidate(match, Kind.ADDRESS.value, "address", 0.85))
-
-    for match in _HONORIFIC_NAME_RE.finditer(text):
-        raw_name = match.group(1).rstrip(".")
-        start = match.start(1)
-        end = start + len(raw_name)
-        if not raw_name or _overlaps(start, end, protected + candidates):
-            continue
-        honorific = match.group(0)[: start - match.start()].strip().lower()
-        kind = (
-            Kind.PRACTITIONER.value
-            if honorific.rstrip(".") in {"dr", "dre", "pr", "doctor", "professor"}
-            else Kind.PATIENT.value
-        )
-        candidates.append(
-            SpanCandidate(
-                start=start,
-                end=end,
-                role=Role.PII,
-                kind=kind,
-                value=raw_name,
-                source="honorific_name",
-                confidence=0.9,
+    for addr_re in (_FR_ADDRESS_RE, _EN_ADDRESS_RE):
+        pos = 0
+        while (match := addr_re.search(text, pos)) is not None:
+            trimmed = _trim_address_span(text, match.start(), match.end(), protected)
+            if trimmed is None:
+                pos = match.start() + 1
+                continue
+            a_start, a_end = trimmed
+            pos = max(a_end, match.start() + 1)
+            if _overlaps(a_start, a_end, protected + candidates):
+                continue
+            candidates.append(
+                SpanCandidate(
+                    start=a_start,
+                    end=a_end,
+                    role=Role.PII,
+                    kind=Kind.ADDRESS.value,
+                    value=text[a_start:a_end],
+                    source="address",
+                    confidence=0.85,
+                )
             )
-        )
+
+    candidates.extend(_detect_honorific_and_patient_names(text, protected, candidates))
 
     deduped: dict[tuple[int, int], SpanCandidate] = {}
     for candidate in candidates:
@@ -691,7 +2217,7 @@ def detect_dates(
         )
         if age_strategy == "eu_brackets":
             prefix = text[match.start() : b_start].strip().lower()
-            is_label = prefix.startswith(("dob", "date de naissance"))
+            is_label = prefix.startswith(("dob", "date de naissance", "date of birth"))
             span_start = b_start if is_label else match.start()
             span_end = b_end if is_label else match.end()
             add(span_start, span_end, f"age_bracket:{age_bracket_token(age)}")
@@ -712,7 +2238,7 @@ def detect_dates(
         b_start, b_end = match.start(1), match.end(3)
         if age_strategy == "eu_brackets":
             prefix = text[match.start() : b_start].strip().lower()
-            is_label = prefix.startswith(("dob", "date de naissance"))
+            is_label = prefix.startswith(("dob", "date de naissance", "date of birth"))
             add(
                 b_start if is_label else match.start(),
                 b_end if is_label else match.end(),
@@ -735,7 +2261,7 @@ def detect_dates(
         b_start, b_end = match.start(1), match.end(3)
         if age_strategy == "eu_brackets":
             prefix = text[match.start() : b_start].strip().lower()
-            is_label = prefix.startswith("dob")
+            is_label = prefix.startswith(("dob", "date of birth"))
             add(
                 b_start if is_label else match.start(),
                 b_end if is_label else match.end(),
@@ -816,16 +2342,18 @@ def detect_dates(
             add(match.start(), match.end(), f"age_bracket:{age_bracket_token(age)}")
         elif age > max_exposed_age:
             add(match.start(1), match.end(1), "birth_year_cap")
-    if age_strategy == "eu_brackets":
-        for pattern in (_EXPLICIT_AGE_FR_RE, _EXPLICIT_AGE_EN_RE):
-            for match in pattern.finditer(text):
-                lookback = text[max(0, match.start() - 40) : match.start()]
-                clause = re.split(r"[,.;\n]", lookback)[-1]
-                if _FAMILY_HISTORY_AGE_RE.search(clause):
-                    continue
-                age_val = int(match.group(1))
-                if age_val > max_exposed_age:
-                    add(match.start(), match.end(), f"age_bracket:{age_bracket_token(age_val)}")
+    for pattern in (_EXPLICIT_AGE_FR_RE, _EXPLICIT_AGE_EN_RE):
+        for match in pattern.finditer(text):
+            lookback = text[max(0, match.start() - 40) : match.start()]
+            clause = re.split(r"[,.;\n]", lookback)[-1]
+            if _FAMILY_HISTORY_AGE_RE.search(clause):
+                continue
+            raw_age = next((group for group in match.groups() if group is not None), None)
+            if raw_age is None:
+                continue
+            age_val = int(raw_age)
+            if age_val > max_exposed_age:
+                add(match.start(), match.end(), f"age_bracket:{age_bracket_token(age_val)}")
     return sorted(hits, key=lambda item: item.start)
 
 
