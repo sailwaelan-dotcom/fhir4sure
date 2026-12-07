@@ -1369,6 +1369,14 @@
               "Fail-Closed Block (Binary / External Attachment)",
               "Binary attachments and external Attachment.url references are rejected fail-closed so uninspected PHI cannot bypass scrubbing."
             );
+          } else if (resp.status === 429 || code === "RATE_LIMITED") {
+            const retryAfter = resp.headers.get("Retry-After");
+            const waitText = retryAfter ? ` Please wait ${retryAfter}s before retrying.` : " Please wait a moment before retrying.";
+            showNotice(
+              "amber",
+              "Rate Limit Reached (HTTP 429)",
+              `Public RUO playground rate limit reached.${waitText}`
+            );
           }
           return;
         }
@@ -1498,7 +1506,14 @@
           els.rehydratePre.textContent = parsed.raw ? parsed.raw.slice(0, 600) : `HTTP ${resp.status}`;
         } else if (!resp.ok) {
           els.rehydrateBox.classList.add("crimson");
-          els.rehydrateHead.textContent = `Rehydrate Error (${resp.status})`;
+          if (resp.status === 429) {
+            const retryAfter = resp.headers.get("Retry-After");
+            els.rehydrateHead.textContent = retryAfter
+              ? `Rate Limited (429 · Retry-After ${retryAfter}s)`
+              : "Rate Limited (429)";
+          } else {
+            els.rehydrateHead.textContent = `Rehydrate Error (${resp.status})`;
+          }
           els.rehydratePre.textContent = JSON.stringify(parsed.data, null, 2);
         } else {
           const data = parsed.data;

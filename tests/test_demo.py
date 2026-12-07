@@ -425,5 +425,98 @@ def test_index_html_security_and_ux_invariants() -> None:
         "Metadata PII Spans",
         "NER Backend",
         "/demo/status",
+        "RATE_LIMITED",
     ):
         assert required_token in _INDEX_HTML, f"Missing expected UI guard: {required_token}"
+
+
+def test_demo_rate_limiter_per_ip_and_xff_anti_spoofing() -> None:
+    client = TestClient(
+        create_demo_app(rate_limit_per_ip=2, rate_limit_global=10, rate_limit_window_seconds=60)
+    )
+    payload = {"text": "TA 12/8.", "language": "fr"}
+
+    r1 = client.post(
+        "/v1/pseudonymize", json=payload, headers={"X-Forwarded-For": "1.1.1.1, 203.0.113.10"}
+    )
+    assert r1.status_code == 200
+    assert r1.headers["X-RateLimit-Limit"] == "2"
+    assert r1.headers["X-RateLimit-Remaining"] == "1"
+
+    r2 = client.post(
+        "/v1/pseudonymize", json=payload, headers={"X-Forwarded-For": "9.9.9.9, 203.0.113.10"}
+    )
+    assert r2.status_code == 200
+    assert r2.headers["X-RateLimit-Limit"] == "2"
+    assert r2.headers["X-RateLimit-Remaining"] == "0"
+
+    r3 = client.post(
+        "/v1/pseudonymize", json=payload, headers={"X-Forwarded-For": "8.8.8.8, 203.0.113.10"}
+    )
+    assert r3.status_code == 429
+    assert r3.json() == {"error": {"code": "RATE_LIMITED", "kind": "rate_limit_exceeded"}}
+    assert int(r3.headers["Retry-After"]) >= 1
+    assert r3.headers["X-RateLimit-Remaining"] == "0"
+    assert "203.0.113.10" not in r3.text
+
+    other = client.post(
+        "/v1/pseudonymize", json=payload, headers={"X-Forwarded-For": "198.51.100.7"}
+    )
+    assert other.status_code == 200
+
+    for path in ("/healthz", "/readyz", "/demo/status", "/"):
+        ok = client.get(path, headers={"X-Forwarded-For": "203.0.113.10"})
+        assert ok.status_code == 200
+
+
+def test_demo_rate_limiter_global_cap_and_bounded_memory() -> None:
+    client = TestClient(
+        create_demo_app(rate_limit_per_ip=5, rate_limit_global=3, rate_limit_window_seconds=60)
+    )
+    payload = {"text": "TA 12/8.", "language": "fr"}
+
+    for idx in range(3):
+        resp = client.post(
+            "/v1/pseudonymize", json=payload, headers={"X-Forwarded-For": f"198.51.100.{idx + 1}"}
+        )
+        assert resp.status_code == 200
+
+    blocked = client.post(
+        "/v1/pseudonymize", json=payload, headers={"X-Forwarded-For": "198.51.100.99"}
+    )
+    assert blocked.status_code == 429
+    assert blocked.json() == {"error": {"code": "RATE_LIMITED", "kind": "rate_limit_exceeded"}}
+
+    limiter = _DEMO_MODULE._SlidingWindowRateLimiter(
+        per_ip_limit=5,
+        global_limit=1000,
+        window_seconds=60,
+        max_tracked_ips=4,
+    )
+    for idx in range(10):
+        allowed, _, _ = limiter.check(f"192.0.2.{idx}")
+        assert allowed is True
+        assert len(limiter._per_ip) <= 4
+
+
+def test_demo_default_max_body_bytes_is_64kib_and_status_exposes_rate_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("FHIR4SURE_DEMO_MAX_BODY_BYTES", raising=False)
+    monkeypatch.delenv("FHIR4SURE_DEMO_RATE_LIMIT_PER_IP", raising=False)
+    monkeypatch.delenv("FHIR4SURE_DEMO_RATE_LIMIT_GLOBAL", raising=False)
+    monkeypatch.delenv("FHIR4SURE_DEMO_RATE_LIMIT_WINDOW_SECONDS", raising=False)
+
+    client = TestClient(create_demo_app())
+    status_data = client.get("/demo/status").json()
+    assert status_data["rate_limit"] == {
+        "enabled": True,
+        "per_ip_per_window": 30,
+        "global_per_window": 120,
+        "window_seconds": 60,
+        "max_body_bytes": 65536,
+    }
+
+    oversized = client.post("/v1/pseudonymize", json={"text": "A" * 70000, "language": "fr"})
+    assert oversized.status_code == 413
+    assert oversized.json()["error"]["kind"] == "payload_too_large"

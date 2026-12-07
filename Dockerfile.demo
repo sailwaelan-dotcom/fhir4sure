@@ -9,8 +9,8 @@
 #   gcloud run deploy fhir4sure-demo \
 #     --image europe-west1-docker.pkg.dev/$PROJECT/fhir4sure/demo:latest \
 #     --region europe-west1 \
-#     --memory 512Mi --cpu 1 --concurrency 20 --timeout 30 \
-#     --allow-unauthenticated
+#     --memory 1Gi --cpu 1 --concurrency 20 --max-instances 1 --timeout 30 \
+#     --cpu-boost --allow-unauthenticated
 # Note: `gcloud run deploy --source .` defaults to `Dockerfile` (zero-ML API).
 # Use `docker build -f Dockerfile.demo` or Cloud Build with `-f Dockerfile.demo`.
 
@@ -52,7 +52,11 @@ ENV PYTHONUNBUFFERED=1 \
     FHIR4SURE_NER_BACKEND=spacy \
     FHIR4SURE_SPACY_MODEL_FR=fr_core_news_sm \
     FHIR4SURE_SPACY_MODEL_EN=en_core_web_sm \
-    FHIR4SURE_NER_PRELOAD=1
+    FHIR4SURE_NER_PRELOAD=1 \
+    FHIR4SURE_DEMO_MAX_BODY_BYTES=65536 \
+    FHIR4SURE_DEMO_RATE_LIMIT_PER_IP=30 \
+    FHIR4SURE_DEMO_RATE_LIMIT_GLOBAL=120 \
+    FHIR4SURE_DEMO_RATE_LIMIT_WINDOW_SECONDS=60
 
 RUN groupadd --system --gid 10001 fhir4sure \
     && useradd --system --uid 10001 --gid fhir4sure --no-create-home fhir4sure
