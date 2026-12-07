@@ -98,6 +98,24 @@ def _is_ner_source(source: str) -> bool:
     return source == "spacy_ner" or source.endswith("_ner") or source.startswith("ner_")
 
 
+_PERSON_KINDS = frozenset({Kind.PATIENT.value, Kind.PRACTITIONER.value})
+_PLACE_ORG_KINDS = frozenset({Kind.ORGANIZATION.value, Kind.LOCATION.value, Kind.ADDRESS.value})
+
+
+def _is_partial_name_anchor(decision: SpanDecision) -> bool:
+    return decision.role is Role.PII and decision.source.endswith((":given", ":family", ":part"))
+
+
+def _enclosing_pii_compatible(outer: SpanDecision, inner: SpanDecision) -> bool:
+    if outer.role is not Role.PII:
+        return False
+    if outer.kind == inner.kind:
+        return True
+    if outer.kind in _PERSON_KINDS and inner.kind in _PERSON_KINDS:
+        return True
+    return inner.source.endswith(":given") and outer.kind in _PLACE_ORG_KINDS
+
+
 def _priority(decision: SpanDecision) -> int:
     if decision.source.startswith("checksum_") or decision.source in {"email", "iban"}:
         return 100
@@ -298,8 +316,23 @@ def resolve_spans(
 
 
 def _select_non_overlapping(decisions: list[SpanDecision]) -> list[SpanDecision]:
+    protected_roles = [d for d in decisions if d.role in {Role.CLINICAL_EPONYM, Role.AMBIGUOUS}]
+    filtered: list[SpanDecision] = []
+    for inner in decisions:
+        if _is_partial_name_anchor(inner) and any(
+            outer is not inner
+            and _enclosing_pii_compatible(outer, inner)
+            and outer.start <= inner.start
+            and outer.end >= inner.end
+            and outer.length > inner.length
+            and not any(_overlaps(outer.start, outer.end, p.start, p.end) for p in protected_roles)
+            for outer in decisions
+        ):
+            continue
+        filtered.append(inner)
+
     ordered = sorted(
-        decisions,
+        filtered,
         key=lambda item: (-_priority(item), -item.length, item.start),
     )
     selected: list[SpanDecision] = []

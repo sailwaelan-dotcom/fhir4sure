@@ -343,12 +343,14 @@ def extract_anchors(metadata: dict[str, Any] | None) -> list[Anchor]:
     return ordered
 
 
-def _compile_anchor(value: str) -> re.Pattern[str] | None:
+def _compile_anchor(value: str, *, allow_hyphen_boundary: bool = True) -> re.Pattern[str] | None:
     folded = fold(value).strip()
     if not folded:
         return None
     parts = [re.escape(part) for part in folded.split()]
-    pattern = r"(?<!\w)" + r"\s+".join(parts) + r"(?!\w)"
+    boundary_left = r"(?<!\w)" if allow_hyphen_boundary else r"(?<![\w-])"
+    boundary_right = r"(?!\w)" if allow_hyphen_boundary else r"(?![\w-])"
+    pattern = boundary_left + r"\s+".join(parts) + boundary_right
     return re.compile(pattern)
 
 
@@ -407,6 +409,16 @@ def _fuzzy_occurrences(
                 continue
             limit = 2 if len(anchor_folded) >= 9 else 1
             if _levenshtein(token, anchor_folded, limit) <= limit:
+                if (
+                    anchor.source.endswith(":given")
+                    and anchor.token_count == 1
+                    and "-" not in anchor.value
+                    and (
+                        (match.start() > 0 and folded_text[match.start() - 1] == "-")
+                        or (match.end() < len(folded_text) and folded_text[match.end()] == "-")
+                    )
+                ):
+                    continue
                 if not starts_upper and not _pii_syntax(text, orig_start, orig_end, anchor):
                     continue
                 occurrences.append((orig_start, orig_end, anchor))
@@ -423,7 +435,10 @@ def find_anchor_occurrences(text: str, anchors: list[Anchor]) -> list[AnchorOccu
         return []
     found: list[AnchorOccurrence] = []
     for anchor in anchors:
-        pattern = _compile_anchor(anchor.value)
+        allow_hyphen = not (
+            anchor.source.endswith(":given") and anchor.token_count == 1 and "-" not in anchor.value
+        )
+        pattern = _compile_anchor(anchor.value, allow_hyphen_boundary=allow_hyphen)
         if pattern is None:
             continue
         for match in pattern.finditer(folded_text):

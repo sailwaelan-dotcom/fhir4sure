@@ -183,3 +183,78 @@ def test_full_name_anchor_not_split_by_honorific_and_custom_ner_respects_ambiguo
         ("Antoine fitzpatrick", Role.PII),
         ("Fitzpatrick", Role.CLINICAL_EPONYM),
     ]
+
+
+def test_enclosing_ner_span_supersedes_partial_given_name_anchor(lexicon, keyring) -> None:
+    from fhir4sure.detectors.base import Kind, SpanCandidate
+    from fhir4sure.proxy import pseudonymize
+
+    class _MockNer:
+        name = "mock_ner"
+
+        def __init__(self, target: str, kind: str = Kind.PATIENT.value) -> None:
+            self.target = target
+            self.kind = kind
+
+        def detect(self, text: str, language: str) -> list[SpanCandidate]:
+            idx = text.find(self.target)
+            if idx < 0:
+                return []
+            return [
+                SpanCandidate(
+                    start=idx,
+                    end=idx + len(self.target),
+                    role=Role.PII,
+                    kind=self.kind,
+                    value=self.target,
+                    source="spacy_ner",
+                    confidence=0.7,
+                )
+            ]
+
+    cushing_meta = {
+        "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Jean"], "family": "Cushing"}],
+        }
+    }
+
+    # Exact QA repro: hyphenated compound name + stale "Jean Cushing" metadata
+    res_jm = pseudonymize(
+        text="Jean-Michel Glasgow s'est présenté à l'accueil, son score de Glasgow était de 14/15",
+        metadata=cushing_meta,
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+        ner=_MockNer("Jean-Michel Glasgow"),
+    )
+    assert res_jm.outcome == "pseudonymized"
+    assert (
+        res_jm.text == "[PATIENT_1] s'est présenté à l'accueil, son score de Glasgow était de 14/15"
+    )
+
+    # Third party sharing patient's given name ("Jean Dupont") must not leak surname
+    res_dupont = pseudonymize(
+        text="Jean Dupont est venu voir Jean Cushing.",
+        metadata=cushing_meta,
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+        ner=_MockNer("Jean Dupont"),
+    )
+    assert res_dupont.outcome == "pseudonymized"
+    assert "Dupont" not in (res_dupont.text or "")
+    assert "Cushing" not in (res_dupont.text or "")
+    assert res_dupont.text == "[PATIENT_1] est venu voir [PATIENT_2]."
+
+    # Organization containing patient's given name ("Hôpital Saint-Jean")
+    res_org = pseudonymize(
+        text="Transféré à Hôpital Saint-Jean.",
+        metadata=cushing_meta,
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+        ner=_MockNer("Hôpital Saint-Jean", kind=Kind.ORGANIZATION.value),
+    )
+    assert res_org.outcome == "pseudonymized"
+    assert res_org.text == "Transféré à [ORGANIZATION_1]."

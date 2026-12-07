@@ -13,16 +13,56 @@ import re
 from fhir4sure.detectors.base import EponymHit
 from fhir4sure.lexicon.loader import EponymEntry, EponymLexicon, fold, fold_with_offsets
 
+_SCORE_COPULA = (
+    r"(?i:(?:"
+    r"(?:est|était|etait|reste|demeure|coté|cote|cotée|cotee|"
+    r"évalué|evalue|évaluée|evaluee|mesuré|mesure|mesurée|mesuree|"
+    r"chiffré|chiffre|calculé|calcule|noté|note)"
+    r"(?:[ \t]+(?:à|a|de|au))?"
+    r"|"
+    r"(?:is|was|remains?|scored|rated|measured|calculated|graded)"
+    r"(?:[ \t]+(?:at|of|to))?"
+    r")[ \t]+)"
+)
+_SCORE_CLASSIFIER = (
+    r"(?i:(?:type|grade|stade|classe|class|score|stage|phototype)"
+    r"(?:[ \t]+(?:de|of))?[ \t]+)"
+)
+_NON_SCORE_UNITS = (
+    r"(?![ \t]+(?i:enfants?|ans?|jours?|mois|semaines?|heures?|fois|"
+    r"kg|g|mg|cm|mm|km|m|euros?|"
+    r"children|kids|years?|days?|months?|weeks?|hours?|times?)\b)"
+)
+
 _ARGUMENT_PATTERNS = {
     "numeric": re.compile(
-        r"^[ \t]*(?:[:=][ \t]*|(?:à|type|grade|stade|score)[ \t]+)?"
-        r"\d{1,3}(?:[ \t]*/[ \t]*\d{1,3})?(?![\d])"
-        r"(?![ \t]+(?:enfants?|ans?|jours?|mois|semaines?|heures?|fois|"
-        r"children|kids|years?|days?|months?|weeks?|hours?|times?)\b)",
-        re.IGNORECASE,
+        r"^[ \t]*(?:[:=][ \t]*|"
+        + _SCORE_COPULA
+        + r"(?:"
+        + _SCORE_CLASSIFIER
+        + r")?|"
+        + _SCORE_CLASSIFIER
+        + r"|(?i:à)[ \t]+)?\d{1,3}(?:[ \t]*/[ \t]*\d{1,3})?(?![\d])"
+        + _NON_SCORE_UNITS,
     ),
-    "roman": re.compile(r"^[ \t]*[:=]?[ \t]*(?:IV|VI{0,3}|I{1,3}|IX|X)(?![\w])"),
-    "letter": re.compile(r"^[ \t]*[:=]?[ \t]*[A-C](?![\w])"),
+    "roman": re.compile(
+        r"^[ \t]*(?:[:=][ \t]*|"
+        + _SCORE_COPULA
+        + r"(?:"
+        + _SCORE_CLASSIFIER
+        + r")?|"
+        + _SCORE_CLASSIFIER
+        + r")?(?:IV|VI{0,3}|I{1,3}|IX|X)(?![\w])"
+    ),
+    "letter": re.compile(
+        r"^[ \t]*(?:[:=][ \t]*|"
+        + _SCORE_COPULA
+        + r"(?:"
+        + _SCORE_CLASSIFIER
+        + r")?|"
+        + _SCORE_CLASSIFIER
+        + r")?[A-C](?![\w])"
+    ),
 }
 
 _PRONOUN_I_FOLLOWERS_RE = re.compile(

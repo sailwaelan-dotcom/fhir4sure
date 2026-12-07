@@ -123,3 +123,27 @@ def test_metadata_formats_reversed_names_and_residency() -> None:
     loc_anchors = extract_anchors({"location": {"resourceType": "Location", "name": "Bristol"}})
     loc_occs = find_anchor_occurrences("Patiente domiciliée à Bristol.", loc_anchors)
     assert loc_occs and loc_occs[0].pii_syntax
+
+
+def test_single_token_given_name_does_not_split_hyphenated_compounds() -> None:
+    anchors = extract_anchors(
+        {"patient": {"resourceType": "Patient", "name": [{"given": ["Jean"], "family": "Cushing"}]}}
+    )
+    assert not find_anchor_occurrences("Jean-Michel Glasgow s'est présenté.", anchors)
+    assert not find_anchor_occurrences("Transféré à Hôpital Saint-Jean.", anchors)
+    # Hyphenated family name collision is still caught
+    fam_occs = find_anchor_occurrences("Mme Cushing-Dupont est venue.", anchors)
+    assert any(o.matched_text == "Cushing" for o in fam_occs)
+    # Explicit hyphenated given name in metadata still matches
+    jm_anchors = extract_anchors(
+        {
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Jean-Michel"], "family": "Glasgow"}],
+            }
+        }
+    )
+    assert any(
+        o.matched_text == "Jean-Michel"
+        for o in find_anchor_occurrences("Jean-Michel est venu.", jm_anchors)
+    )

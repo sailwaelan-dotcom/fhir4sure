@@ -1361,7 +1361,7 @@
             showNotice(
               "crimson",
               "Fail-Closed Block (Anti-Reverse-Inference)",
-              "An ambiguous overlap between a patient anchor and a clinical eponym was blocked under BLOCK_CONFLICT so [PATIENT_1] is never leaked by reverse inference. Switch Ambiguity Mode to MASK_AMBIGUOUS to emit [REDACTED_AMBIGUOUS] instead."
+              "An ambiguous overlap involving a clinical eponym (patient anchor or unanchored NER candidate) was blocked under BLOCK_CONFLICT so [PATIENT_1] is never leaked by reverse inference. Switch Ambiguity Mode to MASK_AMBIGUOUS to emit [REDACTED_AMBIGUOUS] instead."
             );
           } else if (code === "BLOCK_UNSUPPORTED_BINARY") {
             showNotice(

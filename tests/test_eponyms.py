@@ -96,6 +96,13 @@ def test_is_eponym_surface(lexicon) -> None:
         ("lymphome de Hodgkin", "fr", "Hodgkin"),
         ("phénomène de Raynaud", "fr", "Raynaud"),
         ("Glasgow à 14/15", "fr", "Glasgow"),
+        ("son Glasgow était de 14/15", "fr", "Glasgow"),
+        ("son Apgar était à 9/10", "fr", "Apgar"),
+        ("son Bristol est de type 4", "fr", "Bristol"),
+        ("son Fitzpatrick est VI", "fr", "Fitzpatrick"),
+        ("son Child-Pugh est de classe B", "fr", "Child-Pugh"),
+        ("his Glasgow was 14/15", "en", "Glasgow"),
+        ("her Fitzpatrick is III", "en", "Fitzpatrick"),
         ("Fitzpatrick 4", "fr", "Fitzpatrick"),
         ("history of Parkinson's", "en", "Parkinson"),
     ],
@@ -113,6 +120,9 @@ def test_extended_clinical_triggers_apostrophes_and_arguments(
     ("text", "language", "surface"),
     [
         ("M. Bristol 3 enfants", "fr", "Bristol"),
+        ("Bristol est de 45 ans", "fr", "Bristol"),
+        ("Glasgow stable à 3 mois", "fr", "Glasgow"),
+        ("Child-Pugh est a revoir", "fr", "Child-Pugh"),
         ("M. Fitzpatrick a consulté", "fr", "Fitzpatrick"),
         ("Dr. Fitzpatrick I saw yesterday", "en", "Fitzpatrick"),
         ("Fitzpatrick I evaluated today", "en", "Fitzpatrick"),
@@ -126,3 +136,23 @@ def test_personal_contexts_are_not_misclassified_as_clinical_eponyms(
     matched = [hit for hit in hits if fold(hit.matched_variant) == fold(surface)]
     assert matched
     assert not matched[0].clinical_context
+
+
+def test_glasgow_copula_score_with_patient_collision_pseudonymizes(lexicon, keyring) -> None:
+    from fhir4sure.proxy import pseudonymize
+
+    meta = {
+        "patient": {
+            "resourceType": "Patient",
+            "name": [{"given": ["Jean-Michel"], "family": "Glasgow"}],
+        }
+    }
+    res = pseudonymize(
+        text="Jean-Michel Glasgow s'est présenté à l'accueil, son Glasgow était de 14/15",
+        metadata=meta,
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert res.outcome == "pseudonymized"
+    assert res.text == "[PATIENT_1] s'est présenté à l'accueil, son Glasgow était de 14/15"
