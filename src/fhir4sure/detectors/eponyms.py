@@ -14,17 +14,89 @@ from fhir4sure.detectors.base import EponymHit
 from fhir4sure.lexicon.loader import EponymEntry, EponymLexicon, fold, fold_with_offsets
 
 _ARGUMENT_PATTERNS = {
-    "numeric": re.compile(r"^\s*[:=]?\s*\d{1,3}(?![\d])"),
-    "roman": re.compile(r"^\s*[:=]?\s*[IVX]{1,4}(?![\w])", re.IGNORECASE),
-    "letter": re.compile(r"^\s*[:=]?\s*[A-C](?![\w])", re.IGNORECASE),
+    "numeric": re.compile(
+        r"^[ \t]*(?:[:=][ \t]*|(?:à|type|grade|stade|score)[ \t]+)?"
+        r"\d{1,3}(?:[ \t]*/[ \t]*\d{1,3})?(?![\d])"
+        r"(?![ \t]+(?:enfants?|ans?|jours?|mois|semaines?|heures?|fois|"
+        r"children|kids|years?|days?|months?|weeks?|hours?|times?)\b)",
+        re.IGNORECASE,
+    ),
+    "roman": re.compile(r"^[ \t]*[:=]?[ \t]*(?:IV|VI{0,3}|I{1,3}|IX|X)(?![\w])"),
+    "letter": re.compile(r"^[ \t]*[:=]?[ \t]*[A-C](?![\w])"),
 }
 
+_PRONOUN_I_FOLLOWERS_RE = re.compile(
+    r"^(?:['’](?:m|ve|d|ll)\b|"
+    r"[ \t]+(?:am|was|were|have|had|will|would|can|could|do|did|may|might|"
+    r"must|shall|should|saw|see|seen|evaluated|examined|met|called|noted|"
+    r"found|ordered|reviewed|spoke|asked|told|think|thought|believe|suspect|"
+    r"recommend|prescribed|discussed|checked|observed|treated|admitted|"
+    r"discharged|referred|feel|felt|know|knew|went|came|made|took|got|"
+    r"need|want|reported|confirmed|started|stopped|gave|sent|wrote|read|"
+    r"heard|left|kept|held|followed|assessed|diagnosed|managed|monitored)\b)",
+    re.IGNORECASE,
+)
+
+_HONORIFIC_BEFORE_RE = re.compile(
+    r"(?:^|[^\w])(?:(?-i:M\.|MM\.|Mr|Ms|Mrs|Pr|Prof)|"
+    r"(?i:Mme\.?|Mmes\.?|Mlle\.?|Dr\.?|Dre\.?|Pr\.|Prof\.|Mr\.|Mrs\.|Ms\.|"
+    r"Monsieur|Madame|Mademoiselle|Docteur|Professeur|Doctor|Professor|Mister))[ \t]+$"
+)
+
 _POSSESSIVE_RE = re.compile(r"^\s*(?:['’]s?)?\s*")
+_EN_STANDALONE_POSSESSIVE_RE = re.compile(r"^['’]s(?![\w])")
+_POSSESSIVE_NON_CLINICAL_AFTER_RE = re.compile(
+    r"^[ \t]+(?:wife|husband|son|daughter|mother|father|brother|sister|family|"
+    r"doctor|physician|nurse|chart|record|file|note|room|bed|case|home|house|"
+    r"phone|address|email|car|office|appointment|visit|name|age|dob|id)\b",
+    re.IGNORECASE,
+)
+_CLINICAL_POSSESSIVE_LOOKBACK_TRIGGERS = (
+    "history of",
+    "hx of",
+    "diagnosed with",
+    "diagnosis of",
+    "suffers from",
+    "suffering from",
+    "treated for",
+    "treatment for",
+    "treatment of",
+    "signs of",
+    "symptoms of",
+    "features of",
+    "compatible with",
+    "consistent with",
+    "suggestive of",
+    "suspected",
+    "confirmed",
+    "known",
+    "severe",
+    "mild",
+    "moderate",
+    "advanced",
+    "early-onset",
+    "late-onset",
+    "idiopathic",
+    "familial",
+    "chronic",
+    "acute",
+    "antecedent de",
+    "antecedents de",
+)
 
 
 def _variant_pattern(variant: str) -> re.Pattern[str]:
     parts = [re.escape(part) for part in fold(variant).strip().split()]
     return re.compile(r"(?<!\w)" + r"\s+".join(parts) + r"(?!\w)")
+
+
+def _trigger_regex(folded_trigger: str) -> str:
+    parts = folded_trigger.split()
+    if len(parts) >= 2 and parts[-1] in {"de", "d'"}:
+        head = re.escape(parts[0]) + ("" if parts[0].endswith("s") else "s?")
+        rest = [re.escape(part) for part in parts[1:]]
+        return r"\s+".join([head, *rest])
+    return re.escape(folded_trigger)
 
 
 def _lookback_has_trigger(lookback: str, triggers: tuple[str, ...]) -> bool:
@@ -34,7 +106,7 @@ def _lookback_has_trigger(lookback: str, triggers: tuple[str, ...]) -> bool:
         if not folded_trigger:
             continue
         if re.search(
-            r"(?:^|(?<![a-zà-ÿ0-9-]))" + re.escape(folded_trigger) + r"$",
+            r"(?:^|(?<![a-zà-ÿ0-9-]))" + _trigger_regex(folded_trigger) + r"$",
             stripped,
         ):
             return True
@@ -86,15 +158,26 @@ def _lookahead_has_noun(after: str, nouns: tuple[str, ...]) -> bool:
     return False
 
 
-def _argument_matches(entry: EponymEntry, after: str) -> bool:
-    flags: list[str] = []
-    if entry.numeric_argument:
-        flags.append("numeric")
+def _argument_matches(entry: EponymEntry, orig_after: str) -> bool:
+    if entry.numeric_argument and _ARGUMENT_PATTERNS["numeric"].match(orig_after):
+        return True
     if entry.roman_argument:
-        flags.append("roman")
-    if entry.letter_argument:
-        flags.append("letter")
-    return any(_ARGUMENT_PATTERNS[flag].match(after) for flag in flags)
+        roman_match = _ARGUMENT_PATTERNS["roman"].match(orig_after)
+        if roman_match:
+            token = roman_match.group(0).strip().lstrip(":=").strip()
+            tail = orig_after[roman_match.end() :]
+            return not (token == "I" and _PRONOUN_I_FOLLOWERS_RE.match(tail))
+    return bool(entry.letter_argument and _ARGUMENT_PATTERNS["letter"].match(orig_after))
+
+
+def _standalone_possessive_clinical(lookback: str, after: str) -> bool:
+    match = _EN_STANDALONE_POSSESSIVE_RE.match(after)
+    if not match:
+        return False
+    tail = after[match.end() :]
+    if _POSSESSIVE_NON_CLINICAL_AFTER_RE.match(tail):
+        return False
+    return _lookback_has_trigger(lookback, _CLINICAL_POSSESSIVE_LOOKBACK_TRIGGERS)
 
 
 def _entry_triggers(entry: EponymEntry, language: str) -> tuple[str, ...]:
@@ -117,6 +200,8 @@ def _context_score(
     variant: str,
     lookback: str,
     after: str,
+    orig_lookback: str,
+    orig_after: str,
     language: str,
 ) -> tuple[bool, float]:
     if entry.intrinsic_clinical and fold(variant) == fold(entry.canonical):
@@ -126,9 +211,13 @@ def _context_score(
         if fold(lookback).rstrip().endswith(("bernard-", "claude bernard-")):
             return True, 0.97
         return True, 0.95
+    if _HONORIFIC_BEFORE_RE.search(orig_lookback):
+        return False, 0.4
     if _lookahead_has_noun(after, entry.lookahead):
         return True, 0.93
-    if variant and _argument_matches(entry, after):
+    if _standalone_possessive_clinical(lookback, after):
+        return True, 0.91
+    if variant and _argument_matches(entry, orig_after):
         return True, 0.88
     if fold(variant) == "horner" and fold(lookback).rstrip().endswith("bernard-"):
         return True, 0.97
@@ -153,8 +242,16 @@ def detect_eponyms(text: str, lexicon: EponymLexicon, language: str = "fr") -> l
                 orig_end = offset_map[f_end - 1][1]
                 lookback = folded_text[max(0, f_start - 56) : f_start]
                 after = folded_text[f_end : f_end + 72]
+                orig_lookback = text[max(0, orig_start - 32) : orig_start]
+                orig_after = text[orig_end : orig_end + 72]
                 clinical, confidence = _context_score(
-                    entry, folded_text[f_start:f_end], lookback, after, language
+                    entry,
+                    folded_text[f_start:f_end],
+                    lookback,
+                    after,
+                    orig_lookback,
+                    orig_after,
+                    language,
                 )
                 hits.append(
                     EponymHit(

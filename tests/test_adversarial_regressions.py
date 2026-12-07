@@ -1007,3 +1007,247 @@ def test_adr0008_hardening_monotonic_api_textual_bdates_and_eu_id_precision(
     assert "2A0000014" in r_flags.text
     assert "85.03.12-000.88" not in r_flags.text
     assert "[NATIONAL_ID_1]" in r_flags.text
+
+
+def test_qa_honorific_lowercase_eponym_scale_and_manifest_breakdown(lexicon, keyring) -> None:
+    r1 = pseudonymize(
+        text="M. fitzpatrick est Fitzpatrick VI.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r1.outcome == "pseudonymized"
+    assert r1.text == "M. [PATIENT_1] est Fitzpatrick VI."
+
+    r2 = pseudonymize(
+        text="M. Antoine fitzpatrick est Fitzpatrick VI.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r2.outcome == "pseudonymized"
+    assert r2.text == "M. [PATIENT_1] est Fitzpatrick VI."
+
+    r3 = pseudonymize(
+        text=(
+            "M. Bristol 3 enfants. M. Fitzpatrick a consulté hier. Dr. Fitzpatrick I saw yesterday."
+        ),
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r3.outcome == "pseudonymized"
+    assert r3.text is not None
+    assert "Bristol" not in r3.text
+    assert "Fitzpatrick" not in r3.text
+
+    # Unanchored pronoun-I collision still blocks when anchored without honorific
+    r4 = pseudonymize(
+        text="Fitzpatrick I evaluated today.",
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Jean"], "family": "Fitzpatrick"}],
+            }
+        },
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r4.outcome == "blocked"
+    assert r4.block_code is not None
+    assert r4.block_code.value == "BLOCK_CONFLICT"
+
+    # Raw-mode manifest exposes backwards-compatible text vs metadata PII split
+    r5 = pseudonymize(
+        text="Antoine fitzpatrick est Fitzpatrick VI",
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Jean"], "family": "Cushing"}],
+            }
+        },
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r5.manifest["input_mode"] == "raw"
+    assert r5.manifest["pii_spans"] == 1
+    assert r5.manifest["text_pii_spans"] == 0
+    assert r5.manifest["metadata_pii_spans"] == 1
+    assert "Jean" not in json.dumps(r5.manifest)
+
+
+def test_redteam_fhir_xhtml_blocks_href_links_contained_ids_and_telecom(lexicon, keyring) -> None:
+    xhtml_bundle = {
+        "resourceType": "Bundle",
+        "id": "bundle-jean-dupont",
+        "type": "searchset",
+        "link": [{"relation": "self", "url": "https://ehr.local/fhir/Patient"}],
+        "entry": [
+            {
+                "resource": {
+                    "resourceType": "Patient",
+                    "id": "pat-jean-dupont",
+                    "name": [{"given": ["Jean"], "family": "Dupont"}],
+                    "telecom": [
+                        {
+                            "system": "url",
+                            "value": "https://jeandupont-blog.fr",
+                            "extension": [
+                                {"url": "http://example.org/ext", "valueString": "Jean Dupont"}
+                            ],
+                        },
+                        {"system": "other", "value": "@jeandupont"},
+                    ],
+                }
+            },
+            {
+                "resource": {
+                    "resourceType": "Practitioner",
+                    "id": "pr-house",
+                    "name": [{"prefix": ["Dr."], "given": ["Gregory"], "family": "House"}],
+                }
+            },
+            {
+                "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-jean-dupont",
+                    "status": "final",
+                    "code": {"text": "Note"},
+                    "valueString": "Vu par Dr. Gregory House.",
+                    "text": {
+                        "status": "generated",
+                        "div": (
+                            '<div xmlns="http://www.w3.org/1999/xhtml">'
+                            "<p>Nom: Dupont</p><p>Prénom: Jean</p>"
+                            "<p>12/03/2025</p><p>14/04/2025</p>"
+                            '<a href="mailto:jean.dupont@example.com">mail</a>'
+                            '<a href="tel:+33612345678">tel</a>'
+                            "</div>"
+                        ),
+                    },
+                }
+            },
+        ],
+    }
+    res = pseudonymize(
+        payload=xhtml_bundle, language="fr", lexicon=lexicon, keyring=keyring, delta_days=30
+    )
+    assert res.outcome == "pseudonymized"
+    assert res.payload is not None
+    serialized = json.dumps(res.payload, ensure_ascii=False)
+    for leaked in (
+        "bundle-jean-dupont",
+        "pat-jean-dupont",
+        "obs-jean-dupont",
+        "Dupont",
+        "Jean",
+        "jeandupont",
+        "12/03/2025",
+        "14/04/2025",
+        "jean.dupont@example.com",
+        "+33612345678",
+    ):
+        assert leaked not in serialized
+    assert "11/04/2025" in serialized
+    assert "14/05/2025" in serialized
+    assert "mailto:[EMAIL_1]" in serialized
+    assert "tel:[PHONE_1]" in serialized
+    assert res.payload["entry"][1]["resource"]["name"][0]["text"] == "[PRACTITIONER_1]"
+    assert res.payload["entry"][2]["resource"]["valueString"] == "Vu par Dr. [PRACTITIONER_1]."
+    assert res.manifest["input_mode"] == "fhir"
+    assert (
+        res.manifest["text_pii_spans"] + res.manifest["metadata_pii_spans"]
+        == res.manifest["pii_spans"]
+    )
+
+    # Transaction bundle request.url + Composition contained #fragment & PractitionerRole
+    tx_bundle = {
+        "resourceType": "Bundle",
+        "id": "tx-jean",
+        "type": "transaction",
+        "entry": [
+            {
+                "resource": {
+                    "resourceType": "Composition",
+                    "id": "comp-jean-dupont",
+                    "status": "final",
+                    "type": {"text": "Summary"},
+                    "date": "2025-03-10T10:00:00Z",
+                    "title": "Note",
+                    "contained": [
+                        {
+                            "resourceType": "Patient",
+                            "id": "patient-jean-dupont",
+                            "name": [{"given": ["Jean"], "family": "Dupont"}],
+                        }
+                    ],
+                    "subject": {"reference": "#patient-jean-dupont", "display": "Jean Dupont"},
+                    "author": [{"reference": "PractitionerRole/dr-house-role"}],
+                },
+                "request": {"method": "PUT", "url": "Composition/comp-jean-dupont"},
+            }
+        ],
+    }
+    tx_res = pseudonymize(payload=tx_bundle, language="fr", lexicon=lexicon, keyring=keyring)
+    assert tx_res.outcome == "pseudonymized"
+    assert tx_res.payload is not None
+    tx_ser = json.dumps(tx_res.payload, ensure_ascii=False)
+    for leaked in ("tx-jean", "comp-jean-dupont", "patient-jean-dupont", "dr-house-role", "Dupont"):
+        assert leaked not in tx_ser
+    comp = tx_res.payload["entry"][0]["resource"]
+    assert comp["contained"][0]["id"] == "patient-1"
+    assert comp["subject"]["reference"] == "#patient-1"
+    assert tx_res.payload["entry"][0]["request"]["url"] == "Composition/composition-1"
+
+
+def test_redteam_curly_apostrophe_safe_harbor_ages_and_fuzzy_clinical_guards(
+    lexicon, keyring
+) -> None:
+    from fhir4sure.policy import SAFE_HARBOR_POLICY
+
+    r_apos = pseudonymize(
+        text="M. Alzheimer souffre d’une maladie d’Alzheimer. M. Apgar, score d’Apgar normal.",
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Jean"], "family": "Alzheimer"}],
+            }
+        },
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r_apos.outcome == "pseudonymized"
+    assert r_apos.text == (
+        "M. [PATIENT_1] souffre d’une maladie d’Alzheimer. M. [PATIENT_2], score d’Apgar normal."
+    )
+
+    r_sh = pseudonymize(
+        text="Patient âgé de 96 ans. 94-year-old male, 92 yo female, aged 94.",
+        language="en",
+        policy=SAFE_HARBOR_POLICY,
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r_sh.outcome == "pseudonymized"
+    assert (
+        r_sh.text
+        == "Patient [AGE_90_PLUS]. [AGE_90_PLUS] male, [AGE_90_PLUS] female, [AGE_90_PLUS]."
+    )
+
+    r_fuzzy = pseudonymize(
+        text="Jean Cushing presents with crushing substernal chest pain.",
+        metadata={
+            "patient": {
+                "resourceType": "Patient",
+                "name": [{"given": ["Jean"], "family": "Cushing"}],
+            }
+        },
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r_fuzzy.outcome == "pseudonymized"
+    assert r_fuzzy.text == "[PATIENT_1] presents with crushing substernal chest pain."

@@ -94,18 +94,24 @@ def _should_mask(kind: str, policy: PrivacyPolicy) -> bool:
     return True
 
 
+def _is_ner_source(source: str) -> bool:
+    return source == "spacy_ner" or source.endswith("_ner") or source.startswith("ner_")
+
+
 def _priority(decision: SpanDecision) -> int:
     if decision.source.startswith("checksum_") or decision.source in {"email", "iban"}:
         return 100
-    if decision.source == "honorific_name":
+    if decision.source == "honorific_name" or decision.source.endswith((":full", ":text")):
         return 95
-    if decision.source.endswith(":full") or decision.source.endswith(":text"):
-        return 90
+    if decision.source.endswith(":full_comma"):
+        return 92
+    if decision.source == "patient_label_name":
+        return 85
     if decision.role is Role.AMBIGUOUS:
         return 75
     if decision.role is Role.CLINICAL_EPONYM:
         return 70
-    if decision.source == "spacy_ner":
+    if _is_ner_source(decision.source):
         return 50
     return 80
 
@@ -127,7 +133,9 @@ def resolve_spans(
     resolved_anchor_ranges: list[tuple[int, int]] = []
 
     for occurrence in anchor_occurrences:
-        if _overlaps_protected(occurrence.start, occurrence.end, protected, numeric_only=True):
+        if not occurrence.pii_syntax and _overlaps_protected(
+            occurrence.start, occurrence.end, protected, numeric_only=True
+        ):
             continue
         if not _should_mask(occurrence.kind, policy):
             continue
@@ -137,6 +145,10 @@ def resolve_spans(
             if _overlaps(occurrence.start, occurrence.end, hit.start, hit.end)
         ]
         clinical_hits = [hit for hit in overlapping_hits if hit.clinical_context]
+        if occurrence.anchor.source.endswith(":full_comma") and any(
+            hit.start == occurrence.start and hit.end < occurrence.end for hit in clinical_hits
+        ):
+            continue
         surface = text[occurrence.start : occurrence.end]
         is_eponym = (
             any(fold(hit.matched_variant) == fold(surface) for hit in overlapping_hits)
@@ -209,7 +221,9 @@ def resolve_spans(
     for candidate in structured_candidates:
         if not _should_mask(candidate.kind, policy):
             continue
-        if _overlaps_protected(candidate.start, candidate.end, protected, numeric_only=True):
+        if candidate.source != "honorific_name" and _overlaps_protected(
+            candidate.start, candidate.end, protected, numeric_only=True
+        ):
             continue
         if candidate.source != "honorific_name" and any(
             decision.role is Role.CLINICAL_EPONYM
@@ -241,6 +255,25 @@ def resolve_spans(
             and _overlaps(candidate.start, candidate.end, decision.start, decision.end)
             for decision in decisions
         ):
+            continue
+        is_bare_eponym = fold(candidate.value) in lexicon.surface_folded
+        overlaps_known_pii = any(
+            decision.role is Role.PII
+            and _overlaps(candidate.start, candidate.end, decision.start, decision.end)
+            for decision in decisions
+        )
+        if is_bare_eponym and not overlaps_known_pii:
+            decisions.append(
+                SpanDecision(
+                    start=candidate.start,
+                    end=candidate.end,
+                    role=Role.AMBIGUOUS,
+                    kind=candidate.kind,
+                    value=candidate.value,
+                    source="ner_eponym_collision",
+                    confidence=0.5,
+                )
+            )
             continue
         decisions.append(
             SpanDecision(

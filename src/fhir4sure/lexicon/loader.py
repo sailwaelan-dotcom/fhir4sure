@@ -42,6 +42,9 @@ def fold(value: str) -> str:
     lowered = value.casefold()
     out: list[str] = []
     for char in lowered:
+        if char in {"\u2019", "\u2018", "\u02bc"}:
+            out.append("'")
+            continue
         decomposed = unicodedata.normalize("NFD", char)
         base = decomposed[0] if decomposed else char
         if base.isascii() or base.isalnum():
