@@ -281,6 +281,9 @@ _CLINICAL_ACRONYM_TOKENS = frozenset(
         "oms",
         "who",
         "has",
+        "tnf",
+        "anti-tnf",
+        "ob",
         # Identifier field labels (never PII values themselves)
         "iban",
         "bic",
@@ -306,174 +309,536 @@ _CLINICAL_ACRONYM_TOKENS = frozenset(
     }
 )
 
-# Curated clinical headings, FHIR boilerplate, negation words, anatomy terms,
-# and lab analytes that spaCy news models misclassify as entities. Strictly
-# excludes eponyms (handled contextually by Layer 3 + resolver) and human names.
-_CLINICAL_NON_PII_FOLDED = _CLINICAL_ACRONYM_TOKENS | frozenset(
+# High-frequency FR/BE/EN drug names (INN & OTC/brands lacking a distinct INN suffix).
+_COMMON_MEDICATION_FOLDED = frozenset(
     {
-        # Generic standalone org/role nouns (multi-word like "CHU Saint-Luc" still masked)
-        "chu",
-        "chru",
-        "hopital",
-        "hospital",
-        "clinique",
-        "clinic",
-        "patient",
-        "patiente",
-        "medecin",
-        "docteur",
-        "doctor",
-        "physician",
-        "professeur",
-        "professor",
-        "infirmier",
-        "infirmiere",
-        "nurse",
-        "practitioner",
-        # Clinical / FHIR headings & administrative labels
-        "motif",
-        "antecedent",
-        "antecedents",
-        "traitement",
-        "traitements",
-        "examen",
-        "examens",
-        "diagnostic",
-        "diagnostics",
-        "diagnosis",
-        "conclusion",
-        "conclusions",
-        "consultation",
-        "observation",
-        "impression",
-        "bilan",
-        "suivi",
-        "histoire",
-        "anamnese",
-        "allergie",
-        "allergies",
-        "allergy",
-        "ordonnance",
-        "prescription",
-        "biologie",
-        "imagerie",
-        "evolution",
-        "recommandations",
-        "posologie",
-        "apport",
-        "marche",
-        "repos",
-        "contact",
-        "domicile",
-        "adresse",
-        "address",
-        "telephone",
-        "tel",
-        "email",
-        "mail",
-        "fax",
-        "note",
-        "notes",
-        "symptome",
-        "symptomes",
-        "clinical",
-        "clinical note",
-        "assessment",
-        "plan",
-        "history",
-        "medication",
-        "medications",
-        "findings",
-        "summary",
-        "subjective",
-        "objective",
-        "procedure",
-        "condition",
-        "follow-up",
-        "valeurs",
-        "values",
-        # Negations & status cues
-        "denies",
-        "denied",
-        "negative",
-        "positive",
-        "negatif",
-        "positif",
-        "normal",
-        "normale",
-        "stable",
-        "aucun",
-        "aucune",
-        "pas",
-        # Anatomy & lab analytes frequently mistagged by fr/en news models
-        "sinus",
-        "brain",
-        "cerveau",
-        "coeur",
-        "heart",
-        "poumon",
-        "lung",
-        "foie",
-        "liver",
-        "rein",
-        "kidney",
-        "bilirubine",
-        "bilirubin",
-        "creatinine",
-        "hemoglobine",
-        "hemoglobin",
-        "glycemie",
-        "glycemia",
-        "troponine",
-        "troponin",
-        "ferritine",
-        "ferritin",
-        "albumine",
-        "albumin",
-        "uree",
-        "urea",
-        "potassium",
-        "sodium",
-        "calcium",
-        "magnesium",
-        "phosphore",
-        "cholesterol",
-        "triglycerides",
-        "transaminases",
-        "leucocytes",
-        "plaquettes",
-        "platelets",
-        "neutrophiles",
-        "lymphocytes",
-        "erythrocytes",
-        "hematocrite",
-        "hematocrit",
-        "procalcitonine",
-        "procalcitonin",
-        "amylase",
-        "lipase",
-        "lactate",
-        "lactates",
-        "fibrinogene",
-        "fibrinogen",
-        "d-dimeres",
-        "d-dimer",
-        "diabete",
-        "diabetes",
-        "hypertension",
-        "dyspnee",
-        "dyspnea",
-        "fievre",
-        "fever",
-        "douleur",
-        "toux",
-        "cephalees",
-        "oedeme",
-        "edema",
-        "relapse",
-        "paroxystique",
-        "ischemique",
+        "paracetamol",
+        "acetaminophen",
+        "doliprane",
+        "dafalgan",
+        "efferalgan",
+        "aspirine",
+        "aspirin",
+        "kardegic",
+        "ibuprofene",
+        "ibuprofen",
+        "metformine",
+        "metformin",
+        "eliquis",
+        "xarelto",
+        "plavix",
+        "clopidogrel",
+        "warfarine",
+        "warfarin",
+        "coumadin",
+        "previscan",
+        "sintrom",
+        "insuline",
+        "insulin",
+        "morphine",
+        "tramadol",
+        "codeine",
+        "sertraline",
+        "amiodarone",
+        "cordarone",
+        "digoxine",
+        "digoxin",
+        "spironolactone",
+        "colchicine",
+        "allopurinol",
+        "levothyrox",
+        "levothyroxine",
+        "l-thyroxine",
+        "tahor",
+        "crestor",
+        "lasilix",
+        "augmentin",
+        "flagyl",
+        "metronidazole",
+        "ventoline",
+        "salbutamol",
+        "albuterol",
+        "symbicort",
+        "seretide",
+        "prednisone",
+        "prednisolone",
+        "dexamethasone",
+        "hydrocortisone",
+        "cortisone",
+        "methylprednisolone",
+        "methotrexate",
+        "cyclosporine",
+        "tacrolimus",
+        "ozempic",
+        "wegovy",
+        "mounjaro",
+        "jardiance",
+        "forxiga",
+        "januvia",
+        "lantus",
+        "novorapid",
+        "humalog",
+        "heparine",
+        "heparin",
+        "lovenox",
+        "innohep",
+        "fraxiparine",
+        "calciparine",
+        "levetiracetam",
+        "keppra",
+        "valproate",
+        "depakine",
+        "lamotrigine",
+        "carbamazepine",
+        "gabapentine",
+        "gabapentin",
+        "pregabaline",
+        "pregabalin",
+        "lyrica",
+        "zopiclone",
+        "zolpidem",
+        "stilnox",
+        "xanax",
+        "lexomil",
+        "temesta",
+        "seresta",
+        "atarax",
+        "hydroxyzine",
+        "cetirizine",
+        "zyrtec",
+        "aerius",
+        "desloratadine",
+        "loratadine",
+        "inexium",
+        "mopral",
+        "gaviscon",
+        "smecta",
+        "spasfon",
+        "imodium",
+        "loperamide",
+        "forlax",
+        "duphalac",
+        "lactulose",
+        "tardyferon",
+        "uvedose",
+        "penicilline",
+        "penicillin",
+        "beta-bloquant",
+        "beta-bloquants",
     }
+)
+
+# WHO INN pharmacological stems and Greco-Latin surgical/procedure suffixes.
+# Audited to avoid collisions with real FR/EN personal names (e.g. min length 6
+# protects "April" from "-pril"; "-ite"/"-ose"/"-ome" are deliberately excluded).
+_PHARMA_PROCEDURE_SUFFIXES: tuple[str, ...] = (
+    # Surgical / diagnostic procedures (FR + EN)
+    "ectomie",
+    "ectomy",
+    "otomie",
+    "otomy",
+    "ostomie",
+    "ostomy",
+    "scopie",
+    "scopy",
+    "plastie",
+    "plasty",
+    "graphie",
+    "graphy",
+    "therapie",
+    "therapy",
+    "pathie",
+    "pathy",
+    # WHO INN stems (FR + EN)
+    "cilline",
+    "cillin",
+    "statine",
+    "statin",
+    "pril",
+    "sartan",
+    "olol",
+    "prazole",
+    "xaban",
+    "gatran",
+    "parine",
+    "parin",
+    "mycine",
+    "mycin",
+    "cycline",
+    "cyclin",
+    "floxacine",
+    "floxacin",
+    "triptan",
+    "fibrate",
+    "gliptine",
+    "gliptin",
+    "flozine",
+    "flozin",
+    "glutide",
+    "dipine",
+    "semide",
+    "thiazide",
+    "tidine",
+    "setron",
+    "lukast",
+    "conazole",
+    "ciclovir",
+    "navir",
+    "cavir",
+    "zolam",
+    "zepam",
+    "triptyline",
+    "oxetine",
+    "pram",
+    "lafaxine",
+    "thyroxine",
+    "umab",
+    "ximab",
+    "zumab",
+    "tinib",
+    "ciclib",
+)
+
+# Medical compound prefixes that should never be title-cased as ALL-CAPS names.
+_MEDICAL_ALLCAPS_PREFIXES = frozenset(
+    {
+        "beta",
+        "alpha",
+        "anti",
+        "post",
+        "pre",
+        "sub",
+        "non",
+        "auto",
+        "hypo",
+        "hyper",
+        "intra",
+        "extra",
+        "trans",
+        "multi",
+        "poly",
+        "mono",
+        "hemi",
+        "para",
+        "peri",
+        "endo",
+        "exo",
+        "inter",
+        "contra",
+        "contre",
+        "semi",
+        "sous",
+        "sur",
+        "cardio",
+        "neuro",
+        "gastro",
+        "hepato",
+        "nephro",
+        "pneumo",
+        "dermato",
+        "hemato",
+        "immuno",
+        "onco",
+        "radio",
+        "chimio",
+        "thrombo",
+        "vaso",
+        "broncho",
+        "osteo",
+        "arthro",
+        "cerebro",
+    }
+)
+
+# Calendar weekdays and months (never surnames when following a single-token PER).
+# Months are deliberately excluded from `_CLINICAL_NON_PII_FOLDED` so real
+# English first names ("May", "June", "April", "August") tagged as PERSON are
+# never silently dropped.
+_WEEKDAYS_FOLDED = frozenset(
+    {
+        "lundi",
+        "mardi",
+        "mercredi",
+        "jeudi",
+        "vendredi",
+        "samedi",
+        "dimanche",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    }
+)
+_CALENDAR_WORDS_FOLDED = _WEEKDAYS_FOLDED | frozenset(
+    {
+        "janvier",
+        "fevrier",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "aout",
+        "septembre",
+        "octobre",
+        "novembre",
+        "decembre",
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    }
+)
+
+# Curated clinical headings, FHIR boilerplate, specialties, negation words,
+# anatomy terms, and lab analytes that spaCy news models misclassify as entities.
+# Strictly excludes eponyms (handled contextually by Layer 3 + resolver) and human names.
+_CLINICAL_NON_PII_FOLDED = (
+    _CLINICAL_ACRONYM_TOKENS
+    | _COMMON_MEDICATION_FOLDED
+    | _WEEKDAYS_FOLDED
+    | frozenset(
+        {
+            # Generic standalone org/role nouns (multi-word like "CHU Saint-Luc" still masked)
+            "chu",
+            "chru",
+            "hopital",
+            "hospital",
+            "clinique",
+            "clinic",
+            "patient",
+            "patiente",
+            "medecin",
+            "docteur",
+            "doctor",
+            "physician",
+            "professeur",
+            "professor",
+            "infirmier",
+            "infirmiere",
+            "nurse",
+            "practitioner",
+            # Clinical / FHIR headings, sections, specialties & administrative labels
+            "motif",
+            "antecedent",
+            "antecedents",
+            "traitement",
+            "traitements",
+            "examen",
+            "examens",
+            "diagnostic",
+            "diagnostics",
+            "diagnosis",
+            "conclusion",
+            "conclusions",
+            "consultation",
+            "observation",
+            "impression",
+            "bilan",
+            "suivi",
+            "histoire",
+            "anamnese",
+            "allergie",
+            "allergies",
+            "allergy",
+            "ordonnance",
+            "prescription",
+            "biologie",
+            "imagerie",
+            "evolution",
+            "recommandations",
+            "posologie",
+            "apport",
+            "marche",
+            "repos",
+            "contact",
+            "domicile",
+            "adresse",
+            "address",
+            "telephone",
+            "tel",
+            "email",
+            "mail",
+            "fax",
+            "note",
+            "notes",
+            "symptome",
+            "symptomes",
+            "score",
+            "echelle",
+            "index",
+            "phototype",
+            "syndrome",
+            "maladie",
+            "compte",
+            "rendu",
+            "operatoire",
+            "service",
+            "cardiologie",
+            "neurologie",
+            "pneumologie",
+            "dermatologie",
+            "endocrinologie",
+            "gastroenterologie",
+            "oncologie",
+            "hematologie",
+            "nephrologie",
+            "pediatrie",
+            "geriatrie",
+            "psychiatrie",
+            "chirurgie",
+            "urgences",
+            "reanimation",
+            "radiologie",
+            "anesthesie",
+            "gynecologie",
+            "obstetrique",
+            "obstetrical",
+            "ophtalmologie",
+            "urologie",
+            "rhumatologie",
+            "medecine",
+            "interne",
+            "generale",
+            "medical",
+            "medicale",
+            "clinical",
+            "clinical note",
+            "assessment",
+            "plan",
+            "history",
+            "medication",
+            "medications",
+            "findings",
+            "summary",
+            "subjective",
+            "objective",
+            "procedure",
+            "condition",
+            "follow-up",
+            "valeurs",
+            "values",
+            "routine",
+            "visit",
+            "cicatrice",
+            "propre",
+            # Negations, status cues & clinical descriptors
+            "denies",
+            "denied",
+            "negative",
+            "positive",
+            "negatif",
+            "positif",
+            "normal",
+            "normale",
+            "anormal",
+            "anormale",
+            "abnormal",
+            "stable",
+            "aucun",
+            "aucune",
+            "pas",
+            "insuffisance",
+            "cardiaque",
+            "thoracique",
+            "chronique",
+            "chronic",
+            "aigu",
+            "aigue",
+            "acute",
+            "decompense",
+            "decompensee",
+            "ferrique",
+            "fibrillation",
+            "auriculaire",
+            "relapse",
+            "paroxystique",
+            "paroxysmal",
+            "ischemique",
+            "ischemic",
+            # Anatomy & lab analytes frequently mistagged by fr/en news models
+            "sinus",
+            "brain",
+            "cerveau",
+            "coeur",
+            "heart",
+            "poumon",
+            "lung",
+            "foie",
+            "liver",
+            "rein",
+            "kidney",
+            "bilirubine",
+            "bilirubin",
+            "creatinine",
+            "hemoglobine",
+            "hemoglobin",
+            "glycemie",
+            "glycemia",
+            "troponine",
+            "troponin",
+            "ferritine",
+            "ferritin",
+            "albumine",
+            "albumin",
+            "uree",
+            "urea",
+            "potassium",
+            "sodium",
+            "calcium",
+            "magnesium",
+            "phosphore",
+            "cholesterol",
+            "triglycerides",
+            "transaminases",
+            "leucocytes",
+            "plaquettes",
+            "platelets",
+            "neutrophiles",
+            "lymphocytes",
+            "erythrocytes",
+            "hematocrite",
+            "hematocrit",
+            "procalcitonine",
+            "procalcitonin",
+            "amylase",
+            "lipase",
+            "lactate",
+            "lactates",
+            "fibrinogene",
+            "fibrinogen",
+            "d-dimeres",
+            "d-dimer",
+            "diabete",
+            "diabetes",
+            "hypertension",
+            "dyspnee",
+            "dyspnea",
+            "fievre",
+            "fever",
+            "douleur",
+            "toux",
+            "cephalees",
+            "oedeme",
+            "edema",
+        }
+    )
+)
+
+# Structural connectors ignored when checking if every content token is clinical.
+_CLINICAL_PHRASE_CONNECTORS = frozenset(
+    {"de", "d", "du", "des", "la", "le", "les", "par", "en", "et", "ou", "of", "for", "and", "or"}
 )
 
 # Modifiers commonly following a clinical acronym inside a false ORG/LOC span
@@ -521,359 +886,422 @@ _CLINICAL_MODIFIERS_FOLDED = frozenset(
 
 # Trailing non-name words that spaCy sometimes absorbs at entity boundaries
 # (e.g. "antoine fitzpatrick hier", "Sarah Connor yesterday", "Dupont TA").
-_TRAILING_BOUNDARY_STOPWORDS = _CLINICAL_ACRONYM_TOKENS | frozenset(
-    {
-        "hier",
-        "aujourd'hui",
-        "demain",
-        "yesterday",
-        "today",
-        "tomorrow",
-        "stable",
-        "normal",
-        "normale",
-        "negatif",
-        "negative",
-        "positif",
-        "positive",
-        "vu",
-        "vue",
-        "revu",
-        "revue",
-        "suivi",
-        "suivie",
-        "admis",
-        "admise",
-        "est",
-        "a",
-        "ont",
-        "sont",
-        "is",
-        "was",
-        "were",
-        "has",
-        "have",
-        "had",
-        "de",
-        "du",
-        "des",
-        "et",
-        "ou",
-        "and",
-        "or",
-        "with",
-        "avec",
-        "pour",
-        "for",
-    }
+_TRAILING_BOUNDARY_STOPWORDS = (
+    _CLINICAL_ACRONYM_TOKENS
+    | _CALENDAR_WORDS_FOLDED
+    | frozenset(
+        {
+            "hier",
+            "aujourd'hui",
+            "demain",
+            "yesterday",
+            "today",
+            "tomorrow",
+            "stable",
+            "normal",
+            "normale",
+            "negatif",
+            "negative",
+            "positif",
+            "positive",
+            "vu",
+            "vue",
+            "revu",
+            "revue",
+            "suivi",
+            "suivie",
+            "admis",
+            "admise",
+            "est",
+            "a",
+            "ont",
+            "sont",
+            "is",
+            "was",
+            "were",
+            "has",
+            "have",
+            "had",
+            "de",
+            "du",
+            "des",
+            "et",
+            "ou",
+            "and",
+            "or",
+            "with",
+            "avec",
+            "pour",
+            "for",
+        }
+    )
 )
 
 # Lowercase tokens that are NOT surnames when following a single-token PER.
-_NON_SURNAME_LOWERCASE_FOLDED = _CLINICAL_NON_PII_FOLDED | frozenset(
-    {
-        # FR verbs, auxiliaries, participles, pronouns, prepositions, adverbs, adj
-        "a",
-        "as",
-        "ai",
-        "ont",
-        "avait",
-        "avaient",
-        "aura",
-        "est",
-        "es",
-        "suis",
-        "sont",
-        "etait",
-        "etaient",
-        "ete",
-        "sera",
-        "soit",
-        "va",
-        "vais",
-        "vont",
-        "allait",
-        "vient",
-        "viennent",
-        "venu",
-        "venue",
-        "fait",
-        "font",
-        "dit",
-        "disent",
-        "peut",
-        "peuvent",
-        "doit",
-        "doivent",
-        "veut",
-        "veulent",
-        "presente",
-        "presentent",
-        "presentait",
-        "consulte",
-        "consultent",
-        "souffre",
-        "souffrent",
-        "rapporte",
-        "rapportent",
-        "decrit",
-        "decrivent",
-        "nie",
-        "nient",
-        "habite",
-        "habitent",
-        "reside",
-        "resident",
-        "vit",
-        "vivent",
-        "appelle",
-        "tousse",
-        "fume",
-        "dort",
-        "boit",
-        "marche",
-        "chute",
-        "saigne",
-        "vomit",
-        "pleure",
-        "respire",
-        "mange",
-        "parle",
-        "travaille",
-        "conduit",
-        "boite",
-        "tremble",
-        "vu",
-        "vue",
-        "vus",
-        "vues",
-        "revu",
-        "revue",
-        "suivi",
-        "suivie",
-        "admis",
-        "admise",
-        "hospitalise",
-        "hospitalisee",
-        "ne",
-        "nee",
-        "age",
-        "agee",
-        "connu",
-        "connue",
-        "adresse",
-        "adressee",
-        "transfere",
-        "transferee",
-        "domicilie",
-        "domiciliee",
-        "documente",
-        "documentee",
-        "confirme",
-        "confirmee",
-        "explore",
-        "exploree",
-        "evoque",
-        "evoquee",
-        "suspecte",
-        "suspectee",
-        "elimine",
-        "eliminee",
-        "retrouve",
-        "retrouvee",
-        "note",
-        "notee",
-        "constate",
-        "constatee",
-        "febrile",
-        "apyretique",
-        "conscient",
-        "consciente",
-        "oriente",
-        "orientee",
-        "algique",
-        "eupneique",
-        "hier",
-        "demain",
-        "aujourd'hui",
-        "ici",
-        "la",
-        "bien",
-        "mal",
-        "toujours",
-        "encore",
-        "aussi",
-        "tres",
-        "peu",
-        "plus",
-        "moins",
-        "avec",
-        "sans",
-        "pour",
-        "par",
-        "dans",
-        "sur",
-        "sous",
-        "chez",
-        "vers",
-        "depuis",
-        "pendant",
-        "avant",
-        "apres",
-        "entre",
-        "contre",
-        "et",
-        "ou",
-        "mais",
-        "donc",
-        "car",
-        "ni",
-        "que",
-        "qui",
-        "dont",
-        "le",
-        "les",
-        "un",
-        "une",
-        "ce",
-        "cet",
-        "cette",
-        "ces",
-        "son",
-        "sa",
-        "ses",
-        "mon",
-        "ma",
-        "mes",
-        "se",
-        "non",
-        "oui",
-        # EN verbs, auxiliaries, participles, prepositions, adverbs, adj
-        "is",
-        "are",
-        "am",
-        "was",
-        "were",
-        "be",
-        "been",
-        "being",
-        "has",
-        "have",
-        "had",
-        "did",
-        "does",
-        "do",
-        "can",
-        "could",
-        "may",
-        "might",
-        "will",
-        "would",
-        "shall",
-        "should",
-        "must",
-        "presents",
-        "presented",
-        "present",
-        "reports",
-        "reported",
-        "complains",
-        "complained",
-        "admitted",
-        "discharged",
-        "seen",
-        "called",
-        "born",
-        "aged",
-        "lives",
-        "lived",
-        "resides",
-        "resided",
-        "died",
-        "coughs",
-        "coughed",
-        "sleeps",
-        "slept",
-        "smokes",
-        "smoked",
-        "drinks",
-        "walks",
-        "falls",
-        "fell",
-        "works",
-        "worked",
-        "returned",
-        "arrived",
-        "left",
-        "came",
-        "went",
-        "feels",
-        "felt",
-        "takes",
-        "took",
-        "taking",
-        "evaluated",
-        "referred",
-        "transferred",
-        "yesterday",
-        "today",
-        "tomorrow",
-        "here",
-        "there",
-        "now",
-        "then",
-        "still",
-        "also",
-        "well",
-        "fine",
-        "with",
-        "without",
-        "for",
-        "from",
-        "by",
-        "in",
-        "on",
-        "at",
-        "to",
-        "of",
-        "into",
-        "about",
-        "after",
-        "before",
-        "since",
-        "during",
-        "under",
-        "over",
-        "between",
-        "and",
-        "or",
-        "but",
-        "nor",
-        "so",
-        "yet",
-        "who",
-        "whom",
-        "whose",
-        "that",
-        "which",
-        "the",
-        "an",
-        "this",
-        "these",
-        "those",
-        "his",
-        "her",
-        "its",
-        "their",
-        "not",
-        "no",
-        "never",
-        "very",
-        "too",
-        "only",
-    }
+_NON_SURNAME_LOWERCASE_FOLDED = (
+    _CLINICAL_NON_PII_FOLDED
+    | _CALENDAR_WORDS_FOLDED
+    | frozenset(
+        {
+            # FR verbs, auxiliaries, participles, pronouns, prepositions, adverbs, clinical adj
+            "a",
+            "as",
+            "ai",
+            "ont",
+            "avait",
+            "avaient",
+            "aura",
+            "est",
+            "es",
+            "suis",
+            "sont",
+            "etait",
+            "etaient",
+            "ete",
+            "sera",
+            "soit",
+            "va",
+            "vais",
+            "vont",
+            "allait",
+            "vient",
+            "viennent",
+            "venu",
+            "venue",
+            "fait",
+            "font",
+            "dit",
+            "disent",
+            "peut",
+            "peuvent",
+            "doit",
+            "doivent",
+            "veut",
+            "veulent",
+            "presente",
+            "presentent",
+            "presentait",
+            "consulte",
+            "consultent",
+            "souffre",
+            "souffrent",
+            "rapporte",
+            "rapportent",
+            "decrit",
+            "decrivent",
+            "nie",
+            "nient",
+            "habite",
+            "habitent",
+            "reside",
+            "resident",
+            "vit",
+            "vivent",
+            "appelle",
+            "tousse",
+            "fume",
+            "dort",
+            "boit",
+            "marche",
+            "chute",
+            "saigne",
+            "vomit",
+            "pleure",
+            "respire",
+            "mange",
+            "parle",
+            "travaille",
+            "conduit",
+            "boite",
+            "tremble",
+            "vu",
+            "vue",
+            "vus",
+            "vues",
+            "revu",
+            "revue",
+            "suivi",
+            "suivie",
+            "admis",
+            "admise",
+            "hospitalise",
+            "hospitalisee",
+            "ne",
+            "nee",
+            "age",
+            "agee",
+            "connu",
+            "connue",
+            "adresse",
+            "adressee",
+            "transfere",
+            "transferee",
+            "domicilie",
+            "domiciliee",
+            "documente",
+            "documentee",
+            "confirme",
+            "confirmee",
+            "explore",
+            "exploree",
+            "evoque",
+            "evoquee",
+            "suspecte",
+            "suspectee",
+            "elimine",
+            "eliminee",
+            "retrouve",
+            "retrouvee",
+            "note",
+            "notee",
+            "constate",
+            "constatee",
+            "opere",
+            "operee",
+            "fatigue",
+            "fatiguee",
+            "decede",
+            "decedee",
+            "intube",
+            "intubee",
+            "transfuse",
+            "transfusee",
+            "agite",
+            "agitee",
+            "enceinte",
+            "diabetique",
+            "hypertendu",
+            "hypertendue",
+            "allergique",
+            "asthmatique",
+            "epileptique",
+            "anemique",
+            "hypoxique",
+            "cyanotique",
+            "icterique",
+            "cachectique",
+            "obese",
+            "confus",
+            "confuse",
+            "somnolent",
+            "somnolente",
+            "febrile",
+            "apyretique",
+            "conscient",
+            "consciente",
+            "oriente",
+            "orientee",
+            "algique",
+            "eupneique",
+            "hier",
+            "demain",
+            "aujourd'hui",
+            "ici",
+            "la",
+            "bien",
+            "mal",
+            "toujours",
+            "encore",
+            "aussi",
+            "tres",
+            "peu",
+            "plus",
+            "moins",
+            "avec",
+            "sans",
+            "pour",
+            "par",
+            "dans",
+            "sur",
+            "sous",
+            "chez",
+            "vers",
+            "depuis",
+            "pendant",
+            "avant",
+            "apres",
+            "entre",
+            "contre",
+            "et",
+            "ou",
+            "mais",
+            "donc",
+            "car",
+            "ni",
+            "que",
+            "qui",
+            "dont",
+            "le",
+            "les",
+            "un",
+            "une",
+            "ce",
+            "cet",
+            "cette",
+            "ces",
+            "son",
+            "sa",
+            "ses",
+            "mon",
+            "ma",
+            "mes",
+            "se",
+            "non",
+            "oui",
+            # EN verbs, auxiliaries, participles, prepositions, adverbs, clinical adj
+            "is",
+            "are",
+            "am",
+            "was",
+            "were",
+            "be",
+            "been",
+            "being",
+            "has",
+            "have",
+            "had",
+            "did",
+            "does",
+            "do",
+            "can",
+            "could",
+            "may",
+            "might",
+            "will",
+            "would",
+            "shall",
+            "should",
+            "must",
+            "presents",
+            "presented",
+            "present",
+            "reports",
+            "reported",
+            "complains",
+            "complained",
+            "admitted",
+            "discharged",
+            "seen",
+            "called",
+            "born",
+            "aged",
+            "lives",
+            "lived",
+            "resides",
+            "resided",
+            "died",
+            "coughs",
+            "coughed",
+            "sleeps",
+            "slept",
+            "smokes",
+            "smoked",
+            "drinks",
+            "walks",
+            "falls",
+            "fell",
+            "works",
+            "worked",
+            "returned",
+            "arrived",
+            "left",
+            "came",
+            "went",
+            "feels",
+            "felt",
+            "takes",
+            "took",
+            "taking",
+            "evaluated",
+            "referred",
+            "transferred",
+            "pregnant",
+            "diabetic",
+            "allergic",
+            "hypertensive",
+            "hypotensive",
+            "asthmatic",
+            "septic",
+            "afebrile",
+            "anemic",
+            "hypoxic",
+            "confused",
+            "agitated",
+            "deceased",
+            "intubated",
+            "unconscious",
+            "conscious",
+            "unresponsive",
+            "alert",
+            "oriented",
+            "tired",
+            "weak",
+            "dizzy",
+            "nauseous",
+            "yesterday",
+            "today",
+            "tomorrow",
+            "here",
+            "there",
+            "now",
+            "then",
+            "still",
+            "also",
+            "well",
+            "fine",
+            "with",
+            "without",
+            "for",
+            "from",
+            "by",
+            "in",
+            "on",
+            "at",
+            "to",
+            "of",
+            "into",
+            "about",
+            "after",
+            "before",
+            "since",
+            "during",
+            "under",
+            "over",
+            "between",
+            "and",
+            "or",
+            "but",
+            "nor",
+            "so",
+            "yet",
+            "who",
+            "whom",
+            "whose",
+            "that",
+            "which",
+            "the",
+            "an",
+            "this",
+            "these",
+            "those",
+            "his",
+            "her",
+            "its",
+            "their",
+            "not",
+            "no",
+            "never",
+            "very",
+            "too",
+            "only",
+        }
+    )
 )
 
-# Predicate/clause boundary cues that validate a lowercase surname after a PER.
+# Predicate/temporal-adverb boundary cues that validate a lowercase surname after a PER.
+# Bare punctuation is intentionally NOT accepted for single lowercase tokens so clinical
+# telegraphic states ("Marie enceinte.", "Jean diabétique.", "Sarah pregnant.") are
+# never erased.
 _POST_SURNAME_PREDICATE_FOLDED = frozenset(
     {
         "a",
@@ -909,8 +1337,6 @@ _POST_SURNAME_PREDICATE_FOLDED = frozenset(
         "hier",
         "aujourd'hui",
         "demain",
-        "ce",
-        "et",
         "is",
         "are",
         "was",
@@ -935,7 +1361,6 @@ _POST_SURNAME_PREDICATE_FOLDED = frozenset(
         "yesterday",
         "today",
         "tomorrow",
-        "and",
     }
 )
 
@@ -986,16 +1411,18 @@ _MID_VERB_SPLIT_RE = re.compile(
 
 _LOWERCASE_SURNAME_RE = re.compile(
     r"^[ \t]+("
-    r"(?:(?:de[ \t]+la|van[ \t]+der|de|du|des|van|von)[ \t]+)?"
-    r"(?:[od]['’])?"
+    r"(?P<particle>(?:de[ \t]+la|van[ \t]+der|de|du|des|van|von)[ \t]+|"
+    r"[od]['’])?"
     r"[a-zà-ÿ]{3,28}(?:-[a-zà-ÿ]{2,20})?"
     r")(?!\w)"
 )
 
-_POST_SURNAME_NEXT_RE = re.compile(r"^(?:$|[.,;:!?)\]\r\n]|[ \t]+([a-zà-ÿ']+))", re.IGNORECASE)
+_POST_SURNAME_WORD_RE = re.compile(r"^[ \t]+([a-zà-ÿ']+)", re.IGNORECASE)
+_POST_SURNAME_PUNCT_RE = re.compile(r"^(?:$|[.,;:!?)\]\r\n])")
 
 _ALLCAPS_WORD_RE = re.compile(r"\b([A-ZÀ-Ý]{4,}(?:-[A-ZÀ-Ý]{2,})*)\b")
 _TITLECASE_WORD_RE = re.compile(r"^[A-ZÀ-Ý][a-zà-ÿ'’-]{1,}$")
+_CLAUSE_SPLIT_RE = re.compile(r"[.;!?\r\n]+")
 
 
 def detect_language(text: str, language: str = "auto") -> str:
@@ -1017,44 +1444,81 @@ def detect_language(text: str, language: str = "auto") -> str:
     return "en" if en_score > fr_score else "fr"
 
 
+def _is_pharma_or_procedure_term(folded_token: str) -> bool:
+    """Detect WHO INN pharmacological stems and Greco-Latin surgical suffixes."""
+
+    if len(folded_token) < 6 or " " in folded_token:
+        return False
+    return folded_token.endswith(_PHARMA_PROCEDURE_SUFFIXES)
+
+
+def _is_allcaps_clause(text: str, pos: int) -> bool:
+    """Return True if the enclosing clause consists exclusively of ALL-CAPS words (>=3)."""
+
+    clause_start = 0
+    for match in _CLAUSE_SPLIT_RE.finditer(text, 0, pos):
+        clause_start = match.end()
+    next_sep = _CLAUSE_SPLIT_RE.search(text, pos)
+    clause_end = next_sep.start() if next_sep else len(text)
+    clause = text[clause_start:clause_end]
+    alpha_words = [w for w in re.findall(r"[A-Za-zÀ-ÿ]+", clause) if len(w) >= 2]
+    return len(alpha_words) >= 3 and all(w.isupper() for w in alpha_words)
+
+
 def _normalize_allcaps_names(text: str) -> str | None:
     """Build a strictly length-preserving copy with ALL-CAPS name runs title-cased.
 
-    Returns ``None`` when no eligible ALL-CAPS name token exists, avoiding any
-    extra spaCy inference pass on normal mixed-case text.
+    Skips full ALL-CAPS clinical banners/sentences (>=3 ALL-CAPS words in the
+    enclosing clause) and medical compound prefixes (``BETA-``, ``ANTI-``, etc.)
+    so ALL-CAPS clinical headings are never misclassified as person names.
+    Returns ``None`` when no eligible ALL-CAPS name token exists.
     """
 
     matches = list(_ALLCAPS_WORD_RE.finditer(text))
     if not matches:
         return None
 
+    # Group contiguous ALL-CAPS matches (separated only by spaces/tabs).
+    runs: list[list[re.Match[str]]] = []
+    for match in matches:
+        if runs and re.fullmatch(r"[ \t]+", text[runs[-1][-1].end() : match.start()]):
+            runs[-1].append(match)
+        else:
+            runs.append([match])
+
     chars = list(text)
     changed = False
-    for idx, match in enumerate(matches):
-        token = match.group(1)
-        if fold(token) in _CLINICAL_NON_PII_FOLDED:
+    for run in runs:
+        # Never title-case >2-word ALL-CAPS clinical banners (e.g.
+        # "INSUFFISANCE CARDIAQUE CHRONIQUE DECOMPENSEE", "COMPTE RENDU OPERATOIRE").
+        if len(run) > 2:
             continue
-        is_hyphenated = "-" in token
-        prev_adjacent = idx > 0 and text[matches[idx - 1].end() : match.start()].strip() == ""
-        next_adjacent = (
-            idx + 1 < len(matches) and text[match.end() : matches[idx + 1].start()].strip() == ""
-        )
-        # Check whether an adjacent TitleCase word sits next to this ALL-CAPS token
-        # (e.g. "FITZPATRICK Antoine" or "Jean DUPONT").
-        left_slice = text[max(0, match.start() - 32) : match.start()].rstrip(" \t")
-        right_slice = text[match.end() : min(len(text), match.end() + 32)].lstrip(" \t")
-        left_word = left_slice.rsplit(None, 1)[-1] if left_slice else ""
-        right_word = right_slice.split(None, 1)[0].rstrip(".,;:!?)") if right_slice else ""
-        near_title = bool(
-            _TITLECASE_WORD_RE.match(left_word) or _TITLECASE_WORD_RE.match(right_word)
-        )
-        if not (is_hyphenated or prev_adjacent or next_adjacent or near_title):
+        if _is_allcaps_clause(text, run[0].start()):
             continue
-        titled = token.title()
-        if len(titled) != len(token):
-            continue
-        chars[match.start() : match.end()] = list(titled)
-        changed = True
+        for match in run:
+            token = match.group(1)
+            folded_tok = fold(token)
+            if folded_tok in _CLINICAL_NON_PII_FOLDED or _is_pharma_or_procedure_term(folded_tok):
+                continue
+            if "-" in token:
+                prefix = fold(token.split("-", 1)[0])
+                if prefix in _MEDICAL_ALLCAPS_PREFIXES:
+                    continue
+            is_two_word_run = len(run) == 2
+            left_slice = text[max(0, match.start() - 32) : match.start()].rstrip(" \t")
+            right_slice = text[match.end() : min(len(text), match.end() + 32)].lstrip(" \t")
+            left_word = left_slice.rsplit(None, 1)[-1] if left_slice else ""
+            right_word = right_slice.split(None, 1)[0].rstrip(".,;:!?)") if right_slice else ""
+            near_title = bool(
+                _TITLECASE_WORD_RE.match(left_word) or _TITLECASE_WORD_RE.match(right_word)
+            )
+            if not (is_two_word_run or near_title):
+                continue
+            titled = token.title()
+            if len(titled) != len(token):
+                continue
+            chars[match.start() : match.end()] = list(titled)
+            changed = True
     return "".join(chars) if changed else None
 
 
@@ -1074,8 +1538,20 @@ def _is_clinical_false_positive(value: str, kind: str, text: str, start: int, en
     tokens = [fold(tok) for tok in re.split(r"[\s]+", value.strip()) if tok]
     if not tokens:
         return True
+    if len(tokens) == 1 and _is_pharma_or_procedure_term(tokens[0]):
+        return True
+    # Drop multi-token spans whose every content token is clinical/non-PII
+    # (e.g. "Bilan ferrique", "Service de Cardiologie", "Compte Rendu Operatoire",
+    # "PR Normal", "MS Relapse", "FA paroxystique") while preserving named facilities
+    # like "CHU Saint-Luc" or "hôpital Erasme".
+    content_tokens = [tok for tok in tokens if tok not in _CLINICAL_PHRASE_CONNECTORS]
+    if content_tokens and all(
+        tok in _CLINICAL_NON_PII_FOLDED or _is_pharma_or_procedure_term(tok)
+        for tok in content_tokens
+    ):
+        return True
     # Drop ORG/LOC spans composed of a clinical acronym + clinical modifier
-    # (e.g. "PR Normal", "MS Relapse", "FA paroxystique", "MR Brain").
+    # (e.g. "MR Brain", "PR Normal", "MS Relapse", "FA paroxystique").
     if (
         kind in {Kind.ORGANIZATION.value, Kind.LOCATION.value}
         and len(tokens) == 2
@@ -1143,7 +1619,15 @@ def _clean_entity_span(text: str, start: int, end: int, kind: str) -> tuple[int,
 
 
 def _maybe_extend_lowercase_surname(text: str, start: int, end: int, kind: str) -> int:
-    """Extend a single-token PERSON span into an adjacent lowercase surname."""
+    """Extend a single-token PERSON span into an adjacent lowercase surname.
+
+    Requires an explicit following finite verb, participle, or temporal adverb
+    (e.g. ``Jean dupont a ...``, ``Seen with Sarah connor yesterday.``), or an
+    explicit nobiliary/apostrophe particle (``de la roche``, ``o'connor``).
+    Never extends single lowercase tokens on bare punctuation so telegraphic
+    clinical states (``Marie enceinte.``, ``Jean diabétique.``, ``Sarah pregnant.``)
+    and weekdays (``Vu avec Kevin lundi.``) are never erased.
+    """
 
     if kind != Kind.PATIENT.value:
         return end
@@ -1154,21 +1638,31 @@ def _maybe_extend_lowercase_surname(text: str, start: int, end: int, kind: str) 
     if not match:
         return end
     candidate_surname = match.group(1)
-    # Extract the final word (after any nobiliary particle like "de la" / "o'")
+    has_particle = match.group("particle") is not None
     tail_word = re.split(r"[ \t]+", candidate_surname)[-1]
     tail_root = re.sub(r"^[od]['’]", "", tail_word, flags=re.IGNORECASE)
-    if fold(tail_word) in _NON_SURNAME_LOWERCASE_FOLDED or (
-        tail_root != tail_word and fold(tail_root) in _NON_SURNAME_LOWERCASE_FOLDED
+    tail_folded = fold(tail_word)
+    root_folded = fold(tail_root)
+    if (
+        tail_folded in _NON_SURNAME_LOWERCASE_FOLDED
+        or _is_pharma_or_procedure_term(tail_folded)
+        or (
+            root_folded != tail_folded
+            and (
+                root_folded in _NON_SURNAME_LOWERCASE_FOLDED
+                or _is_pharma_or_procedure_term(root_folded)
+            )
+        )
     ):
         return end
     after_pos = end + match.end(1)
-    next_match = _POST_SURNAME_NEXT_RE.match(text[after_pos:])
-    if not next_match:
-        return end
-    next_word = next_match.group(1)
-    if next_word is not None and fold(next_word) not in _POST_SURNAME_PREDICATE_FOLDED:
-        return end
-    return after_pos
+    trailing = text[after_pos:]
+    word_match = _POST_SURNAME_WORD_RE.match(trailing)
+    if word_match is not None and fold(word_match.group(1)) in _POST_SURNAME_PREDICATE_FOLDED:
+        return after_pos
+    if has_particle and _POST_SURNAME_PUNCT_RE.match(trailing):
+        return after_pos
+    return end
 
 
 def _dedupe_candidates(candidates: list[SpanCandidate]) -> list[SpanCandidate]:
@@ -1228,9 +1722,10 @@ class SpacyNerDetector:
         self._validate_configured_models()
         self._loaded: dict[str, Any] = {}
         self._load_lock = threading.Lock()
+        # Key inference locks by model name so FR and EN share one lock whenever
+        # they alias the same underlying spaCy pipeline instance.
         self._infer_locks: dict[str, threading.Lock] = {
-            "fr": threading.Lock(),
-            "en": threading.Lock(),
+            model_name: threading.Lock() for model_name in dict.fromkeys(self._models.values())
         }
         if eager:
             self.preload()
@@ -1282,13 +1777,13 @@ class SpacyNerDetector:
 
     def _pipeline(self, language: str) -> tuple[str, Any]:
         key = "en" if language == "en" else "fr"
+        model_name = self._models[key]
         pipeline = self._loaded.get(key)
         if pipeline is not None:
-            return key, pipeline
+            return model_name, pipeline
         with self._load_lock:
             pipeline = self._loaded.get(key)
             if pipeline is None:
-                model_name = self._models[key]
                 # Share the loaded pipeline object when FR and EN point to the same model.
                 for other_key, other_model in self._models.items():
                     if other_model == model_name and other_key in self._loaded:
@@ -1297,7 +1792,7 @@ class SpacyNerDetector:
                 if pipeline is None:
                     pipeline = self._load_spacy_model(model_name)
                 self._loaded[key] = pipeline
-        return key, pipeline
+        return model_name, pipeline
 
     def preload(self) -> None:
         """Eagerly load all configured spaCy pipelines into RAM."""
@@ -1306,9 +1801,15 @@ class SpacyNerDetector:
             self._pipeline(key)
 
     def _extract_candidates(
-        self, original_text: str, infer_text: str, key: str, pipeline: Any
+        self,
+        original_text: str,
+        infer_text: str,
+        model_name: str,
+        pipeline: Any,
+        *,
+        allowed_kinds: frozenset[str] | None = None,
     ) -> list[SpanCandidate]:
-        with self._infer_locks[key]:
+        with self._infer_locks[model_name]:
             document = pipeline(infer_text)
 
         candidates: list[SpanCandidate] = []
@@ -1320,10 +1821,21 @@ class SpacyNerDetector:
             if cleaned is None:
                 continue
             start, end, kind = cleaned
-            end = _maybe_extend_lowercase_surname(original_text, start, end, kind)
-            value = original_text[start:end]
-            if _is_clinical_false_positive(value, kind, original_text, start, end):
+            if allowed_kinds is not None and kind not in allowed_kinds:
                 continue
+            base_value = original_text[start:end]
+            # Validate the base span BEFORE attempting lowercase surname extension
+            # so clinical headings like "Bilan" are never extended into "Bilan ferrique".
+            if _is_clinical_false_positive(base_value, kind, original_text, start, end):
+                continue
+            extended_end = _maybe_extend_lowercase_surname(original_text, start, end, kind)
+            if extended_end != end:
+                end = extended_end
+                value = original_text[start:end]
+                if _is_clinical_false_positive(value, kind, original_text, start, end):
+                    continue
+            else:
+                value = base_value
             candidates.append(
                 SpanCandidate(
                     start=start,
@@ -1341,12 +1853,22 @@ class SpacyNerDetector:
         if not text:
             return []
         resolved_lang = detect_language(text, language)
-        key, pipeline = self._pipeline(resolved_lang)
-        candidates = self._extract_candidates(text, text, key, pipeline)
+        model_name, pipeline = self._pipeline(resolved_lang)
+        candidates = self._extract_candidates(text, text, model_name, pipeline)
 
         normalized = _normalize_allcaps_names(text)
         if normalized is not None:
-            candidates.extend(self._extract_candidates(text, normalized, key, pipeline))
+            # Only recover PERSON/PRACTITIONER names from the title-cased ALL-CAPS
+            # pass; never promote title-cased clinical headings to ORG/LOC.
+            candidates.extend(
+                self._extract_candidates(
+                    text,
+                    normalized,
+                    model_name,
+                    pipeline,
+                    allowed_kinds=frozenset({Kind.PATIENT.value, Kind.PRACTITIONER.value}),
+                )
+            )
 
         return _dedupe_candidates(candidates)
 

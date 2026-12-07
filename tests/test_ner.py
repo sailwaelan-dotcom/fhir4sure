@@ -251,8 +251,11 @@ def test_spacy_thread_safe_lazy_load_and_inference(monkeypatch: pytest.MonkeyPat
     )
     det = SpacyNerDetector(model="fr_core_news_sm")
 
-    def _call(_: int) -> str:
-        cands = det.detect("Vu avec Claire Moreau hier.", "fr")
+    def _call(idx: int) -> str:
+        # Interleave FR and EN on the single shared model to prove the shared lock
+        # serializes cross-language calls into the same spaCy pipeline instance.
+        lang = "fr" if idx % 2 == 0 else "en"
+        cands = det.detect("Vu avec Claire Moreau hier.", lang)
         assert len(cands) == 1
         return cands[0].value
 
@@ -260,9 +263,9 @@ def test_spacy_thread_safe_lazy_load_and_inference(monkeypatch: pytest.MonkeyPat
         results = list(pool.map(_call, range(24)))
 
     assert results == ["Claire Moreau"] * 24
-    # Exactly one pipeline load despite 8 concurrent cold callers
+    # Exactly one pipeline load despite 8 concurrent cold FR+EN callers
     assert len(load_log) == 1
-    # Per-language inference lock serializes pipeline calls safely
+    # Per-model inference lock serializes shared FR+EN pipeline calls safely
     assert max_in_flight == 1
 
 
@@ -298,7 +301,23 @@ def test_clinical_false_positive_guards(monkeypatch: pytest.MonkeyPatch) -> None
             ("BP 120/80", "ORG"),
             ("Denies", "ORG"),
             ("Thyroïdite de Hashimoto", "PER"),
+            ("Amoxicilline", "PER"),
+            ("Paracétamol", "PER"),
+            ("Kardégic", "PER"),
+            ("Doliprane", "PER"),
+            ("Eliquis", "PER"),
+            ("Plavix", "ORG"),
+            ("Lisinopril", "PER"),
+            ("Metformin", "PER"),
+            ("Atorvastatin", "PER"),
+            ("Apixaban", "PER"),
+            ("Warfarin", "PER"),
+            ("Appendicectomie", "PER"),
+            ("Cholécystectomie", "PER"),
+            ("Fibrillation auriculaire", "ORG"),
+            ("Bilan", "PER"),
             ("Kevin", "PER"),
+            ("May", "PERSON"),
         ]
         ents: list[_FakeEnt] = []
         for needle, label in tokens:
@@ -326,12 +345,18 @@ def test_clinical_false_positive_guards(monkeypatch: pytest.MonkeyPatch) -> None
         "Motif : Antécédents : HTA, BPCO, AVC, FA paroxystique. Domicile: 12 rue Pasteur.",
         "ECG: PR Normal, Sinus rhythm. Brain MRI for MS Relapse. BP 120/80. Denies chest pain.",
         "Thyroïdite de Hashimoto confirmée.",
+        "Traitement par Amoxicilline, Paracétamol, Kardégic, Doliprane, Eliquis, Plavix.",
+        "Medications: Lisinopril, Metformin, Atorvastatin, Apixaban, Warfarin.",
+        "Antécédents : Appendicectomie, Cholécystectomie, Fibrillation auriculaire.",
+        "Bilan ferrique.",
     ):
         assert det.detect(clinical_text, "fr") == [], f"FP on {clinical_text!r}"
 
-    # Body weight (kg) must NOT trigger the medication dosage filter!
+    # Body weight (kg) and month-named persons ("May") must NOT be filtered!
     cands = det.detect("Kevin 75 kg, TA 12/8.", "fr")
     assert [(c.value, c.kind) for c in cands] == [("Kevin", Kind.PATIENT.value)]
+    may_cands = det.detect("Seen with May yesterday.", "en")
+    assert [(c.value, c.kind) for c in may_cands] == [("May", Kind.PATIENT.value)]
 
 
 def test_boundary_cleanup_honorifics_mid_verbs_and_trailing_stopwords(
@@ -376,7 +401,19 @@ def test_boundary_cleanup_honorifics_mid_verbs_and_trailing_stopwords(
 def test_lowercase_surname_extension_and_non_extension_guards(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    first_names = ("Jean", "Sophie", "Marc", "Sarah", "Mary-Jane", "Marie", "Kevin", "Paul", "John")
+    first_names = (
+        "Jean",
+        "Sophie",
+        "Marc",
+        "Sarah",
+        "Mary-Jane",
+        "Marie",
+        "Kevin",
+        "Paul",
+        "John",
+        "Antoine",
+        "Claire",
+    )
 
     def _first_name_only(text: str) -> list[_FakeEnt]:
         for name in first_names:
@@ -406,6 +443,7 @@ def test_lowercase_surname_extension_and_non_extension_guards(
     assert [c.value for c in det.detect("Marc de la roche est stable.", "fr")] == [
         "Marc de la roche"
     ]
+    assert [c.value for c in det.detect("Marc de la roche.", "fr")] == ["Marc de la roche"]
     assert [c.value for c in det.detect("Seen with Sarah connor yesterday.", "en")] == [
         "Sarah connor"
     ]
@@ -416,7 +454,21 @@ def test_lowercase_surname_extension_and_non_extension_guards(
         "John cushing"
     ]
 
-    # Negative guards: verbs, temporal adverbs, adjectives, and ORG spans must NOT extend
+    # Negative guards: clinical states, weekdays, verbs, temporal adverbs, and ORG must NOT extend
+    assert [c.value for c in det.detect("Marie enceinte. Suivi obstétrical.", "fr")] == ["Marie"]
+    assert [c.value for c in det.detect("Jean diabétique. HbA1c 7.5%.", "fr")] == ["Jean"]
+    assert [c.value for c in det.detect("Paul hypertendu. TA 15/9.", "fr")] == ["Paul"]
+    assert [c.value for c in det.detect("Antoine allergique. Pas de pénicilline.", "fr")] == [
+        "Antoine"
+    ]
+    assert [c.value for c in det.detect("Claire opérée. Cicatrice propre.", "fr")] == ["Claire"]
+    assert [c.value for c in det.detect("Marie fatiguée. Bilan ferrique.", "fr")] == ["Marie"]
+    assert [c.value for c in det.detect("Sarah pregnant. Routine OB visit.", "en")] == ["Sarah"]
+    assert [c.value for c in det.detect("John diabetic.", "en")] == ["John"]
+    assert [c.value for c in det.detect("Kevin allergic.", "en")] == ["Kevin"]
+    assert [c.value for c in det.detect("Vu avec Kevin lundi.", "fr")] == ["Kevin"]
+    assert [c.value for c in det.detect("Vu avec Marie mardi, contrôle jeudi.", "fr")] == ["Marie"]
+    assert [c.value for c in det.detect("Seen with Sarah monday.", "en")] == ["Sarah"]
     assert [c.value for c in det.detect("Marie présente une fièvre.", "fr")] == ["Marie"]
     assert [c.value for c in det.detect("Sophie consulte pour dyspnée.", "fr")] == ["Sophie"]
     assert [c.value for c in det.detect("Kevin tousse depuis 3 jours.", "fr")] == ["Kevin"]
@@ -433,9 +485,19 @@ def test_allcaps_name_recovery_and_unicode_offset_safety(
 ) -> None:
     def _title_sensitive(text: str) -> list[_FakeEnt]:
         ents: list[_FakeEnt] = []
-        for needle in ("Antoine Fitzpatrick", "Fitzpatrick Antoine", "Jean Dupont"):
+        for needle, label in (
+            ("Antoine Fitzpatrick", "PER"),
+            ("Fitzpatrick Antoine", "PER"),
+            ("Jean Dupont", "PER"),
+            ("Insuffisance Cardiaque", "ORG"),
+            ("Douleur Thoracique", "ORG"),
+            ("Compte Rendu", "ORG"),
+            ("Beta-Bloquant", "PER"),
+            ("Anti-Tnf", "LOC"),
+            ("Score", "ORG"),
+        ):
             if needle in text:
-                ents.append(_ent(text, needle, "PER"))
+                ents.append(_ent(text, needle, label))
         return ents
 
     _install_fake_spacy(
@@ -454,6 +516,16 @@ def test_allcaps_name_recovery_and_unicode_offset_safety(
         assert len(cands) == 1
         assert cands[0].value == expected
         assert text[cands[0].start : cands[0].end] == expected
+
+    # ALL-CAPS clinical headings and medical compounds must NEVER be corrupted
+    for banner in (
+        "INSUFFISANCE CARDIAQUE CHRONIQUE DECOMPENSEE.",
+        "DOULEUR THORACIQUE AIGUE. ECG NORMAL.",
+        "COMPTE RENDU OPERATOIRE. SERVICE DE CARDIOLOGIE.",
+        "TRAITEMENT PAR BETA-BLOQUANT ET ANTI-TNF.",
+        "SCORE DE CHILD-PUGH B. SYNDROME DE CUSHING.",
+    ):
+        assert det.detect(banner, "fr") == [], f"ALL-CAPS heading corrupted: {banner!r}"
 
 
 def test_proxy_integration_antoine_fitzpatrick_with_stale_metadata(
@@ -574,6 +646,23 @@ def test_real_spacy_qa_repro_and_adversarial_probes() -> None:
             ["John", "cushing"],
             ["Cushing syndrome"],
         ),
+        # Clinical states & weekdays must NEVER be erased into [PATIENT_1]
+        ("fr", "Marie enceinte. Suivi obstétrical.", ["Marie"], ["enceinte", "Suivi obstétrical"]),
+        ("fr", "Jean diabétique. HbA1c 7.5%.", ["Jean"], ["diabétique", "HbA1c 7.5%"]),
+        ("fr", "Paul hypertendu. TA 15/9.", ["Paul"], ["hypertendu", "TA 15/9"]),
+        ("fr", "Antoine allergique. Pas de pénicilline.", ["Antoine"], ["allergique"]),
+        ("fr", "Claire opérée. Cicatrice propre.", ["Claire"], ["opérée", "Cicatrice propre"]),
+        ("fr", "Marie fatiguée. Bilan ferrique.", ["Marie"], ["fatiguée", "Bilan ferrique"]),
+        ("en", "Sarah pregnant. Routine OB visit.", ["Sarah"], ["pregnant", "Routine OB visit"]),
+        ("en", "John diabetic.", ["John"], ["diabetic"]),
+        ("en", "Kevin allergic.", ["Kevin"], ["allergic"]),
+        ("fr", "Vu avec Kevin lundi.", ["Kevin"], ["lundi"]),
+        ("fr", "Vu avec Marie mardi, contrôle jeudi.", ["Marie"], ["mardi", "jeudi"]),
+        ("en", "Seen with Sarah monday.", ["Sarah"], ["monday"]),
+        ("en", "Seen with May Parker yesterday.", ["May", "Parker"], ["yesterday"]),
+        ("fr", "Vu avec Marguerite Dupont hier.", ["Marguerite", "Dupont"], ["hier"]),
+        ("fr", "Vu avec Rose Martin hier.", ["Rose", "Martin"], ["hier"]),
+        ("fr", "Vu avec Jérôme Lefèvre hier.", ["Jérôme", "Lefèvre"], ["hier"]),
     ):
         res = pseudonymize(text=text, language=lang, lexicon=lexicon, keyring=keyring, ner=ner)
         assert res.outcome == "pseudonymized"
@@ -590,6 +679,13 @@ def test_real_spacy_qa_repro_and_adversarial_probes() -> None:
         ("fr", "Bilirubine stable. CRP 12 mg/L. HbA1c 7.2%. INR 2.1. ECG normal."),
         ("fr", "Antécédents : diabète de type 2, HTA, BPCO, AVC ischémique, FA paroxystique."),
         ("fr", "Traitement : Metformine 1000 mg, Bisoprolol 5 mg, Kardégic 75 mg, Tahor 20 mg."),
+        ("fr", "Traitement par Amoxicilline, Paracétamol, Kardégic, Doliprane, Eliquis, Plavix."),
+        ("en", "Medications: Lisinopril, Metformin, Atorvastatin, Apixaban, Warfarin."),
+        ("fr", "Antécédents : Appendicectomie, Cholécystectomie, Fibrillation auriculaire."),
+        ("fr", "INSUFFISANCE CARDIAQUE CHRONIQUE DECOMPENSEE."),
+        ("fr", "DOULEUR THORACIQUE AIGUE. ECG NORMAL."),
+        ("fr", "COMPTE RENDU OPERATOIRE. SERVICE DE CARDIOLOGIE."),
+        ("fr", "TRAITEMENT PAR BETA-BLOQUANT ET ANTI-TNF."),
         ("fr", "INAMI 1-12345-78-001, RPPS 10001234565, FINESS 750100018."),
         ("en", "Denies chest pain. No history of allergy. Negative for COVID-19. GCS 14/15."),
         ("en", "ECG: PR Normal, QTc 440 ms Sinus rhythm. MR Brain ordered for MS Relapse."),
@@ -597,6 +693,17 @@ def test_real_spacy_qa_repro_and_adversarial_probes() -> None:
         ("fr", "Impression"),
     ):
         assert ner.detect(text, lang) == [], f"Unexpected NER FP on {text!r}"
+
+    # SCORE DE CHILD-PUGH B. SYNDROME DE CUSHING. must survive end-to-end intact
+    score_res = pseudonymize(
+        text="SCORE DE CHILD-PUGH B. SYNDROME DE CUSHING.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+        ner=ner,
+    )
+    assert score_res.outcome == "pseudonymized"
+    assert score_res.text == "SCORE DE CHILD-PUGH B. SYNDROME DE CUSHING."
 
 
 @pytest.mark.skipif(
