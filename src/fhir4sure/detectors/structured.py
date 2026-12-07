@@ -1095,6 +1095,101 @@ _NAME_STOPWORDS = frozenset(
         "october",
         "november",
         "december",
+        "présent",
+        "présents",
+        "présentes",
+        "present",
+        "absent",
+        "absente",
+        "absents",
+        "absentes",
+        "sorti",
+        "sortie",
+        "sortis",
+        "sorties",
+        "guéri",
+        "guérie",
+        "guéris",
+        "guéries",
+        "gueri",
+        "guerie",
+        "seul",
+        "seule",
+        "seuls",
+        "seules",
+        "joignable",
+        "injoignable",
+        "contacté",
+        "contactée",
+        "contacte",
+        "consulté",
+        "consultée",
+        "transféré",
+        "transférée",
+        "transfere",
+        "stabilisé",
+        "stabilisée",
+        "stabilise",
+        "vacciné",
+        "vaccinée",
+        "vaccine",
+        "prévenu",
+        "prévenue",
+        "prevenu",
+        "informé",
+        "informée",
+        "informe",
+        "rassuré",
+        "rassurée",
+        "examiné",
+        "examinée",
+        "extubé",
+        "extubée",
+        "perfusé",
+        "perfusée",
+        "vivant",
+        "vivante",
+        "notified",
+        "informed",
+        "contacted",
+        "consulted",
+        "improved",
+        "worsened",
+        "stabilized",
+        "recovered",
+        "recovering",
+        "resting",
+        "bleeding",
+        "sleeping",
+        "breathing",
+        "coughing",
+        "vomiting",
+        "eating",
+        "drinking",
+        "walking",
+        "talking",
+        "crying",
+        "sweating",
+        "shaking",
+        "seizing",
+        "deteriorating",
+        "improving",
+        "pending",
+        "waiting",
+        "alone",
+        "reachable",
+        "unreachable",
+        "available",
+        "unavailable",
+        "ready",
+        "better",
+        "worse",
+        "alive",
+        "dead",
+        "cleared",
+        "released",
+        "vaccinated",
+        "extubated",
     }
 )
 
@@ -1149,19 +1244,20 @@ _PARTICLE_NON_NAME_HEADS = frozenset(
 )
 
 _LOWERCASE_SURNAME_FOLLOW_RE = re.compile(
-    r"^(?:[ \t]*[,;:()\[\]–—.!?\n]|$|[ \t]+(?:"
-    r"est|a|à|va|sont|ont|était|etait|avait|sera|aura|se|s['’]|ne|n['’]|"
+    r"^(?:,[ \t]+(?:n[eé](?:\(e\)|e)?|âg[ée](?:\(e\)|e)?|ag[ée](?:\(e\)|e)?|"
+    r"born|aged|NISS|NIR|TA|SpO2|GCS|\d{1,3}[ \t]+ans)\b|"
+    r"[ \t]+(?:"
+    r"est|a|va|sont|ont|était|etait|avait|sera|aura|se|s['’]|ne|n['’]|"
     r"présente|presente|consulte|vient|revient|souffre|rapporte|décrit|decrit|"
     r"signale|évoque|evoque|demande|confirme|suspecte|prescrit|recommande|"
-    r"habite|réside|reside|vit|né|née|ne|nee|âgé|âgée|age|agee|vu|vue|revu|revue|"
-    r"suivi|suivie|admis|admise|hospitalisé|hospitalisée|hospitalise|hospitalisee|"
-    r"adressé|adressée|traité|traitée|opéré|opérée|connu|connue|stable|calme|"
-    r"fébrile|febrile|afébrile|afebrile|algique|diabétique|diabetique|hypertendu|"
-    r"et|ou|avec|sans|pour|par|chez|dans|depuis|en|"
+    r"habite|réside|reside|vit|n[eé](?:\(e\)|e)?|âg[ée](?:\(e\)|e)?|ag[ée](?:\(e\)|e)?|"
+    r"vu|vue|revu|revue|suivi|suivie|admis|admise|"
+    r"hospitalisé|hospitalisée|hospitalise|hospitalisee|"
+    r"adressé|adressée|traité|traitée|opéré|opérée|"
     r"is|are|was|were|has|have|had|will|would|can|could|presents|presented|"
     r"reports|reported|denies|denied|complains|lives|born|aged|seen|admitted|"
     r"discharged|referred|evaluated|examined|diagnosed|treated|ordered|"
-    r"prescribed|confirmed|suspected|and|or|with|without|from|at|in|on)\b)",
+    r"prescribed|confirmed|suspected)\b)",
     re.IGNORECASE,
 )
 
@@ -1324,8 +1420,9 @@ _CLINICAL_NUMERIC_PATTERNS = (
         r"(?:[ \t]*/[ \t]*(?:kg|j|jour|d|day|h|heure|hour|m2|m²|L))?(?!\w)"
     ),
     re.compile(
-        r"(?i)\b(?:SpO2|SaO2|HbA1c|glycémie|glycemie|CRP|VS|INR)[ \t]*[:=]?[ \t]*"
-        r"\d{1,3}(?:[.,]\d+)?[ \t]*(?:%|g/L|mg/L|mmol/L)?(?!\w)"
+        r"\b(?:(?i:SpO2|SaO2|HbA1c|glycémie|glycemie)|CRP|VS|INR)[ \t]*[:=]?[ \t]*"
+        r"\d{1,3}(?:[.,]\d+)?(?![ \t]*/[ \t]*\d{1,2}[ \t]*/[ \t]*\d{4})(?![ \t-]*years?)"
+        r"[ \t]*(?:(?i:%|g/L|mg/L|mmol/L))?(?!\w)"
     ),
     re.compile(
         r"(?i)\b(?:score|échelle|echelle)[ \t]+(?:de[ \t]+)?"
@@ -1655,6 +1752,25 @@ def _id_spans(text: str, protected: list[ProtectedSpan]) -> list[SpanCandidate]:
     return candidates
 
 
+def _match_valid_iban(text: str, start: int, end: int) -> tuple[int, int] | None:
+    cur_end = end
+    if text[start : start + 2].isupper():
+        while cur_end - start >= 15:
+            stripped = re.sub(r"[ \t]+[a-z]+$", "", text[start:cur_end])
+            if len(stripped) == cur_end - start:
+                break
+            cur_end = start + len(stripped)
+    while cur_end - start >= 15:
+        candidate = text[start:cur_end]
+        if validate_iban(candidate):
+            return start, cur_end
+        trimmed = re.sub(r"[ \t-]+[A-Za-z0-9]+$", "", candidate)
+        if len(trimmed) == len(candidate):
+            break
+        cur_end = start + len(trimmed)
+    return None
+
+
 def _overlaps_numeric(start: int, end: int, protected: list[ProtectedSpan]) -> bool:
     return any(
         span.kind == "clinical_numeric" and start < span.end and end > span.start
@@ -1708,7 +1824,6 @@ def _scan_name_span(
 ) -> tuple[int, int] | None:
     pos = start_pos
     parts: list[tuple[int, int, str, bool]] = []
-    first_was_lower = False
     first_was_upper_all = False
 
     for index in range(3):
@@ -1757,7 +1872,6 @@ def _scan_name_span(
             elif _overlaps(part_start, tok_end, protected + existing):
                 break
             if index == 0:
-                first_was_lower = text[part_start].islower()
                 first_was_upper_all = head_word.isupper() and len(head_word) >= 2
             parts.append((part_start, tok_end, text[part_start:tok_end], True))
             pos = tok_end
@@ -1804,7 +1918,6 @@ def _scan_name_span(
             else:
                 if w_low in _NAME_STOPWORDS:
                     break
-            first_was_lower = word[0].islower()
             first_was_upper_all = word.isupper() and len(word) >= 2
         else:
             if word[0].isupper():
@@ -1815,17 +1928,18 @@ def _scan_name_span(
             else:
                 if w_low in _NAME_STOPWORDS:
                     break
-                if w_low.endswith(("ique", "iques", "ée", "ées")) or (
-                    len(w_low) >= 8 and w_low.endswith("ment")
+                if (
+                    w_low.endswith(
+                        ("ique", "iques", "é", "ée", "és", "ées", "able", "ables", "ible", "ibles")
+                    )
+                    or (len(w_low) >= 8 and w_low.endswith("ment"))
+                    or (len(w_low) >= 6 and w_low.endswith("ed"))
                 ):
                     break
                 has_name_punct = "-" in word or "'" in word or "’" in word
                 if not (
-                    first_was_lower
-                    or (
-                        index == 1
-                        and (has_name_punct or _LOWERCASE_SURNAME_FOLLOW_RE.match(text[tok_end:]))
-                    )
+                    index == 1
+                    and (has_name_punct or _LOWERCASE_SURNAME_FOLLOW_RE.match(text[tok_end:]))
                 ):
                     break
 
@@ -1937,11 +2051,27 @@ def detect_structured_spans(
     candidates: list[SpanCandidate] = []
     candidates.extend(_id_spans(text, protected))
 
-    for match in _IBAN_RE.finditer(text):
-        if _overlaps(match.start(), match.end(), protected + candidates):
+    pos = 0
+    while (match := _IBAN_RE.search(text, pos)) is not None:
+        matched_iban = _match_valid_iban(text, match.start(), match.end())
+        if matched_iban is None:
+            pos = match.start() + 1
             continue
-        if validate_iban(match.group(0)):
-            candidates.append(_candidate(match, Kind.IBAN.value, "checksum_iban", 0.99))
+        i_start, i_end = matched_iban
+        pos = max(i_end, match.start() + 1)
+        if _overlaps(i_start, i_end, protected + candidates):
+            continue
+        candidates.append(
+            SpanCandidate(
+                start=i_start,
+                end=i_end,
+                role=Role.PII,
+                kind=Kind.IBAN.value,
+                value=text[i_start:i_end],
+                source="checksum_iban",
+                confidence=0.99,
+            )
+        )
 
     date_spans = detect_dates(text, protected, language=language, age_strategy=age_strategy)
     blocked_for_phone = protected + candidates + date_spans

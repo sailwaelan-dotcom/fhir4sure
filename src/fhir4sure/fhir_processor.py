@@ -347,8 +347,12 @@ class FhirScrubber:
                 if isinstance(item, dict):
                     c_type = str(item.get("resourceType", ""))
                     c_id = item.get("id")
-                    if isinstance(c_id, str) and c_id and self._should_remap_id(c_type):
-                        contained_map[c_id] = self.session.fhir_id_for(c_type, c_id)
+                    if isinstance(c_id, str) and c_id:
+                        contained_map[c_id] = (
+                            self.session.fhir_id_for(c_type, c_id)
+                            if self._should_remap_id(c_type)
+                            else c_id
+                        )
             self._contained_id_stack.append(contained_map)
         try:
             result: dict[str, Any] = {}

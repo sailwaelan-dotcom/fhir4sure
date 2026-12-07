@@ -1251,3 +1251,102 @@ def test_redteam_curly_apostrophe_safe_harbor_ages_and_fuzzy_clinical_guards(
     )
     assert r_fuzzy.outcome == "pseudonymized"
     assert r_fuzzy.text == "[PATIENT_1] presents with crushing substernal chest pain."
+
+
+def test_redteam_phase2_iban_vs_participles_and_unmasked_contained_ref(lexicon, keyring) -> None:
+    # 1. IBAN followed by short 1-4 char words must never leak
+    for sample, expected in [
+        ("IBAN BE68 5390 0754 7034 pour paiement.", "IBAN [IBAN_1] pour paiement."),
+        ("IBAN BE68 5390 0754 7034 and details.", "IBAN [IBAN_1] and details."),
+        ("IBAN BE68-5390-0754-7034 et autre.", "IBAN [IBAN_1] et autre."),
+    ]:
+        res = pseudonymize(text=sample, language="fr", lexicon=lexicon, keyring=keyring)
+        assert res.outcome == "pseudonymized"
+        assert res.text == expected
+
+    # 2. Lowercase "vs" ("versus") must not shield 90+ ages or dates
+    r_vs_age = pseudonymize(
+        text="Patient âgé de 89 ans vs patient âgé de 90 ans. 89-year-old vs 90-year-old.",
+        language="en",
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert r_vs_age.outcome == "pseudonymized"
+    assert (
+        r_vs_age.text
+        == "Patient âgé de 89 ans vs patient [AGE_90_PLUS]. 89-year-old vs [AGE_90_PLUS]."
+    )
+
+    r_vs_date = pseudonymize(
+        text="Comparaison 01/03/2025 vs 12/04/2025.",
+        language="fr",
+        lexicon=lexicon,
+        keyring=keyring,
+        delta_days=30,
+    )
+    assert r_vs_date.outcome == "pseudonymized"
+    assert r_vs_date.text is not None
+    assert "01/03/2025" not in r_vs_date.text
+    assert "12/04/2025" not in r_vs_date.text
+    assert r_vs_date.manifest["date_shift_count"] == 2
+
+    # 3. Clinical participles/status adjectives after honorifics are preserved
+    for sample, expected in [
+        (
+            "Dr. House contacté. Pr. Charcot consulté.",
+            "Dr. [PRACTITIONER_1] contacté. Pr. [PRACTITIONER_2] consulté.",
+        ),
+        (
+            "Madame Martin et Docteur House présents.",
+            "Madame [PATIENT_1] et Docteur [PRACTITIONER_1] présents.",
+        ),
+        (
+            "M. Dupont sorti. Mme Martin sortie. M. Durand transféré. M. Petit vacciné.",
+            "M. [PATIENT_1] sorti. Mme [PATIENT_2] sortie. "
+            "M. [PATIENT_3] transféré. M. [PATIENT_4] vacciné.",
+        ),
+        (
+            "Dr. House absent. Dr. Wilson joignable. M. Dupont seul.",
+            "Dr. [PRACTITIONER_1] absent. Dr. [PRACTITIONER_2] joignable. M. [PATIENT_1] seul.",
+        ),
+        (
+            "M. Dupont guéri. M. Martin stabilisé.",
+            "M. [PATIENT_1] guéri. M. [PATIENT_2] stabilisé.",
+        ),
+        (
+            "Mr. Smith resting. Mrs. Jones bleeding. Mr. Brown recovering. "
+            "Ms. Davis improved. Dr. House notified.",
+            "Mr. [PATIENT_1] resting. Mrs. [PATIENT_2] bleeding. Mr. [PATIENT_3] recovering. "
+            "Ms. [PATIENT_4] improved. Dr. [PRACTITIONER_1] notified.",
+        ),
+        ("dr. house absent.", "dr. [PRACTITIONER_1] absent."),
+    ]:
+        res = pseudonymize(text=sample, language="fr", lexicon=lexicon, keyring=keyring)
+        assert res.outcome == "pseudonymized"
+        assert res.text == expected
+
+    # 4. Contained unmasked resource keeps matching #fragment reference
+    obs = {
+        "resourceType": "Observation",
+        "id": "obs-1",
+        "status": "final",
+        "code": {"text": "Note"},
+        "contained": [
+            {
+                "resourceType": "Practitioner",
+                "id": "pr-house",
+                "name": [{"family": "House"}],
+            }
+        ],
+        "performer": [{"reference": "#pr-house"}],
+    }
+    res_unmasked = pseudonymize(
+        payload=obs,
+        policy=PrivacyPolicy(mask_practitioner=False),
+        lexicon=lexicon,
+        keyring=keyring,
+    )
+    assert res_unmasked.outcome == "pseudonymized"
+    assert res_unmasked.payload is not None
+    assert res_unmasked.payload["contained"][0]["id"] == "pr-house"
+    assert res_unmasked.payload["performer"][0]["reference"] == "#pr-house"
